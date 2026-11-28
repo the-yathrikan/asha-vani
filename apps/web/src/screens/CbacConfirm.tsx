@@ -1,0 +1,310 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  answerKindFor, applyCbacAnswer, askField, CBAC_FIELDS, cbacScore, confirmValuePrompt, FIELD_LABELS, formatValue, mergeCorrection,
+  message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer, parseTobaccoAnswer, parseYesNo,
+  rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, valuesOf, withEdits, word,
+  type Beneficiary, type CbacAnswer, type CbacDraft, type CbacFields, type CbacQuestion, type ExtractCbacResponse, type MatchResponse,
+  type Spoken, type Symptom,
+} from '@asha/shared';
+import { Btn, Mic, NumberPad, Prompt, Top } from '../components/ui';
+import { api } from '../lib/api';
+import { extractCbac } from '../lib/extract';
+import { ui } from '../lib/i18n';
+import { enqueue } from '../lib/store/outbox';
+import { syncNow } from '../lib/sync';
+import { pendingSummary } from '../lib/store/outbox';
+import { useVoice } from '../lib/voice';
+import { useApp } from '../state';
+
+type Phase = 'pickName' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
+
+function questionPrompt(lang: Parameters<typeof message>[0], q: CbacQuestion, name: string | null): Spoken {
+  switch (q.kind) {
+    case 'conflict':
+      return message(lang, 'conflict', { a: q.options[0]!.sourceText, b: q.options[1]!.sourceText });
+    case 'outOfRange':
+      return outOfRangePrompt(lang, q.field, q.heardValue);
+    case 'confirmValue':
+      return confirmValuePrompt(lang, q.field, q.value);
+    case 'missing':
+      return askField(lang, q.field, name);
+  }
+}
+
+/** Maps a spoken answer to the question's answer type; null = not understood. */
+function parseAnswer(q: CbacQuestion, text: string): CbacAnswer | 'symptomsYes' | null {
+  const kind = answerKindFor(q);
+  if (kind === 'yesno') {
+    const yn = parseYesNo(text);
+    return yn ? { kind: yn } : null;
+  }
+  if (kind === 'tobacco') {
+    const t = parseTobaccoAnswer(text);
+    return t ? { kind: 'value', value: t } : null;
+  }
+  if (kind === 'number') {
+    const n = parseNumberAnswer(text);
+    return n === null ? null : { kind: 'value', value: n };
+  }
+  if (kind === 'sex') {
+    const s = parseSexAnswer(text);
+    return s ? { kind: 'value', value: s } : null;
+  }
+  if (kind === 'symptoms') {
+    const yn = parseYesNo(text);
+    return yn === 'no' ? { kind: 'no' } : yn === 'yes' ? 'symptomsYes' : null;
+  }
+  if (q.kind !== 'conflict') return null;
+  // Conflict by voice: match the value she now says against the options.
+  const said = q.field === 'tobacco' ? parseTobaccoAnswer(text) : q.field === 'age' || q.field === 'waistCm' ? String(parseNumberAnswer(text)) : parseYesNo(text) === 'yes' ? 'true' : parseYesNo(text) === 'no' ? 'false' : null;
+  const idx = q.options.findIndex((o) => o.value === said || (said && said !== 'never' && o.value === 'current'));
+  return idx >= 0 ? { kind: 'option', index: idx } : null;
+}
+
+export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbacResponse; transcript: string; audio: Blob | null; offline: boolean; tapOnly: boolean }) {
+  const { lang, go, online, known } = useApp();
+  const voice = useVoice();
+  const formId = useRef(crypto.randomUUID()).current;
+  const [beneficiary, setBeneficiary] = useState<Beneficiary | undefined>(props.beneficiary);
+  const [matches, setMatches] = useState<Beneficiary[] | null>(null);
+  const [draft, setDraft] = useState<CbacDraft>(() => ({ fields: withEdits(props.ext.fields), conflicts: props.ext.conflicts, outOfRange: props.ext.outOfRange }));
+  const [phase, setPhase] = useState<Phase>(props.beneficiary ? 'ask' : 'pickName');
+  const [symptomPick, setSymptomPick] = useState<Symptom[]>([]);
+  const [heard, setHeard] = useState('');
+  const misses = useRef(new Map<string, number>());
+  const transcriptRef = useRef(props.transcript);
+  const offline = props.offline || !online;
+  const voiceAnswers = !props.tapOnly && !offline;
+  const name = beneficiary?.name.split(' ')[0] ?? props.ext.name.value;
+
+  const q = phase === 'ask' ? nextCbacQuestion(draft) : null;
+  const qKey = q ? `${q.kind}:${q.field}:${q.kind === 'outOfRange' ? q.heardValue : ''}` : phase;
+  const score = useMemo(() => cbacScore(valuesOf(draft.fields)), [draft]);
+  const now = () => new Date().toISOString();
+
+  // --- Who is this? 3 closest households by sound. ---
+  useEffect(() => {
+    if (phase !== 'pickName') return;
+    const spokenName = props.ext.name.value ?? props.transcript.split(/[ ,]/)[0] ?? '';
+    (async () => {
+      let list: Beneficiary[] = [];
+      try {
+        list = spokenName ? (await api<MatchResponse>(`/beneficiaries/match?q=${encodeURIComponent(spokenName)}`)).matches : [];
+      } catch {
+        list = rankNameMatches(spokenName || '?', known);
+      }
+      setMatches(list);
+      await voice.say(message(lang, 'whoIsThis', { name: spokenName }, { name: spokenName }));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  const pick = (b: Beneficiary) => {
+    voice.cancel();
+    setBeneficiary(b);
+    setDraft((d) => (d.fields.sex.value === null ? { ...d, fields: { ...d.fields, sex: { value: b.sex, sourceText: null, confidence: 1, edits: [] } } } : d));
+    setPhase('ask');
+  };
+
+  const answer = (question: CbacQuestion, a: CbacAnswer, via: 'voice' | 'tap', source: string | null) => {
+    voice.cancel();
+    setHeard('');
+    setDraft((d) => applyCbacAnswer(d, question, a, via, now(), source));
+  };
+
+  // --- Ask each question aloud, one at a time; voice answer with tap fallback. ---
+  useEffect(() => {
+    if (phase === 'ask' && !q) {
+      setPhase('readback');
+      return;
+    }
+    if (phase !== 'ask' || !q) return;
+    let live = true;
+    (async () => {
+      await voice.say(questionPrompt(lang, q, name));
+      const tries = misses.current.get(qKey) ?? 0;
+      if (!live || !voiceAnswers || tries >= 2) return;
+      const r = await voice.listen({ maxMs: 8000 });
+      if (!live || r.error === 'aborted') return;
+      setHeard(r.transcript);
+      const a = parseAnswer(q, r.transcript);
+      if (a === 'symptomsYes') return setPhase('symptoms');
+      if (a) return answer(q, a, 'voice', r.transcript);
+      misses.current.set(qKey, tries + 1);
+      setDraft((d) => ({ ...d })); // ask the same question again
+    })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qKey, phase, draft]);
+
+  // --- Read the whole entry back; "बरोबर" submits, anything else is a correction. ---
+  useEffect(() => {
+    if (phase !== 'readback') return;
+    let live = true;
+    (async () => {
+      await voice.say(readBackCbac(lang, beneficiary?.name ?? name, valuesOf(draft.fields), score));
+      await voice.say(message(lang, 'sayCorrect'));
+      if (!live || props.tapOnly) return;
+      const r = await voice.listen({ maxMs: 10_000 });
+      if (!live || r.error === 'aborted' || !r.transcript.trim()) return;
+      setHeard(r.transcript);
+      if (parseConfirm(r.transcript)) void submit();
+      else void correct(r.transcript);
+    })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  const correct = async (text: string) => {
+    setPhase('correcting');
+    transcriptRef.current = `${transcriptRef.current}\n${text}`;
+    const currentForm = Object.fromEntries(CBAC_FIELDS.map((f) => [f, { value: draft.fields[f].value, sourceText: draft.fields[f].sourceText, confidence: draft.fields[f].confidence }])) as CbacFields;
+    try {
+      const { ext } = await extractCbac({ transcript: text, lang, mode: 'correction', currentForm, beneficiary });
+      const onlyChanged = { ...currentForm };
+      for (const f of CBAC_FIELDS) onlyChanged[f] = ext.changed.includes(f) ? (ext.fields[f] as never) : ({ value: null, sourceText: null, confidence: 0 } as never);
+      setDraft((d) => {
+        const merged = mergeCorrection(d.fields, onlyChanged, now());
+        return { fields: merged.fields, conflicts: [...d.conflicts, ...ext.conflicts], outOfRange: [...d.outOfRange.filter((o) => !ext.changed.includes(o.field)), ...ext.outOfRange] };
+      });
+    } catch {
+      /* keep the form as it was */
+    }
+    setPhase('ask'); // asks anything the correction made uncertain, then reads back again
+  };
+
+  const submit = async () => {
+    if (!beneficiary) return setPhase('pickName');
+    voice.cancel();
+    setPhase('submitting');
+    const body = {
+      beneficiaryId: beneficiary.id, lang, fields: draft.fields, transcript: transcriptRef.current, audioPath: null,
+      clientScore: score.total, capturedAt: now(), offline,
+    };
+    // Always goes through the encrypted outbox: the form is safe on the phone before any network call.
+    await enqueue(formId, { kind: 'cbac', body, needsExtraction: offline && props.transcript.trim().length > 0, sex: beneficiary.sex }, props.audio);
+    if (navigator.onLine) await syncNow();
+    const stillPending = (await pendingSummary()).some((p) => p.id === formId);
+    const flash = stillPending ? 'savedOffline' : 'submitted';
+    await voice.say(message(lang, flash));
+    go({ name: 'home', flash });
+  };
+
+  const tapAnswerUi = (question: CbacQuestion) => {
+    const kind = answerKindFor(question);
+    const yes = { text: word(lang, 'yes'), gloss: 'Yes' };
+    const no = { text: word(lang, 'no'), gloss: 'No' };
+    if (kind === 'yesno' || kind === 'symptoms')
+      return (
+        <div className="row">
+          <Btn s={yes} kind="primary" onClick={() => (kind === 'symptoms' ? (voice.cancel(), setPhase('symptoms')) : answer(question, { kind: 'yes' }, 'tap', null))} testId="ans-yes" />
+          <Btn s={no} kind="primary" onClick={() => answer(question, { kind: 'no' }, 'tap', null)} testId="ans-no" />
+        </div>
+      );
+    if (kind === 'tobacco')
+      return (
+        <div className="stack">
+          {(['daily', 'sometimes', 'never'] as const).map((t) => (
+            <Btn key={t} s={{ text: word(lang, t), gloss: word('en', t) }} onClick={() => answer(question, { kind: 'value', value: t }, 'tap', null)} testId={`ans-${t}`} />
+          ))}
+        </div>
+      );
+    if (kind === 'sex')
+      return (
+        <div className="row">
+          {(['male', 'female'] as const).map((s) => (
+            <Btn key={s} s={{ text: word(lang, s), gloss: word('en', s) }} onClick={() => answer(question, { kind: 'value', value: s }, 'tap', null)} testId={`ans-${s}`} />
+          ))}
+        </div>
+      );
+    if (kind === 'number')
+      return <NumberPad key={qKey} okLabel={ui(lang, 'ok')} clearLabel={ui(lang, 'clear')} onDone={(n) => answer(question, { kind: 'value', value: n }, 'tap', null)} />;
+    if (question.kind === 'conflict')
+      return (
+        <div className="stack">
+          {question.options.map((o, i) => (
+            <Btn key={o.value} s={{ text: `“${o.sourceText}”`, gloss: o.value }} onClick={() => answer(question, { kind: 'option', index: i }, 'tap', null)} testId={`ans-opt-${i}`} />
+          ))}
+        </div>
+      );
+    return null;
+  };
+
+  return (
+    <main className="screen">
+      <Top title={ui(lang, 'cbac')} right={beneficiary && <span className="badge">{beneficiary.name}</span>} />
+
+      {phase === 'pickName' && (
+        <section className="stack">
+          <Prompt s={message(lang, 'whoIsThis', { name: props.ext.name.value ?? '' }, { name: props.ext.name.value ?? '' })} />
+          {matches?.map((m) => (
+            <button key={m.id} className="due-item" onClick={() => pick(m)} data-testid={`match-${m.id}`}>
+              <span><span className="btn-label">{m.name}</span><span className="gloss">{m.householdNo}</span></span>
+            </button>
+          ))}
+          <Btn s={ui(lang, 'noneOfThese')} onClick={() => go({ name: 'home' })} />
+        </section>
+      )}
+
+      {phase === 'ask' && q && (
+        <section className="stack" data-testid={`question-${q.kind}-${q.field}`}>
+          <Prompt s={questionPrompt(lang, q, name)} />
+          {voiceAnswers && (misses.current.get(qKey) ?? 0) < 2 && (
+            <div className="mic-wrap">
+              <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+              {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
+            </div>
+          )}
+          {tapAnswerUi(q)}
+        </section>
+      )}
+
+      {phase === 'symptoms' && (
+        <section className="stack">
+          <Prompt s={askField(lang, 'symptoms', name)} />
+          {SYMPTOMS.map((s) => (
+            <Btn key={s} s={{ text: SYMPTOM_LABELS[s][lang], gloss: SYMPTOM_LABELS[s].en }} selected={symptomPick.includes(s)}
+              onClick={() => setSymptomPick((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))} />
+          ))}
+          <Btn s={ui(lang, 'done')} kind="primary" disabled={symptomPick.length === 0}
+            onClick={() => { setDraft((d) => applyCbacAnswer(d, { kind: 'missing', field: 'symptoms' }, { kind: 'value', value: symptomPick }, 'tap', now())); setPhase('ask'); }} />
+        </section>
+      )}
+
+      {(phase === 'readback' || phase === 'correcting' || phase === 'submitting') && (
+        <section className="stack">
+          {score.refer && (
+            <div className="card danger" role="alert" data-testid="refer-card">
+              <span className="btn-label">{message(lang, 'refer').text}</span>
+              <span className="gloss" style={{ color: 'inherit' }}>{message(lang, 'refer').gloss}</span>
+            </div>
+          )}
+          <div className="card">
+            <div className="score" data-testid="score">{score.total}</div>
+            <dl className="fields">
+              {CBAC_FIELDS.map((f) => (
+                <div key={f} style={{ display: 'contents' }}>
+                  <dt>{FIELD_LABELS[f][lang]}<span className="gloss">{FIELD_LABELS[f].en}</span></dt>
+                  <dd data-testid={`val-${f}`}>{formatValue(lang, f, draft.fields[f].value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <Prompt s={message(lang, 'sayCorrect')} />
+          {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
+          <div className="row">
+            <Btn s={ui(lang, 'correct')} kind="primary" onClick={() => void submit()} disabled={phase !== 'readback'} testId="submit" />
+            <Btn s={ui(lang, 'speakCorrection')} disabled={phase !== 'readback'} testId="speak-correction"
+              onClick={async () => { const r = await voice.listen({ maxMs: 10_000 }); if (r.transcript.trim()) void correct(r.transcript); }} />
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

@@ -134,7 +134,7 @@ export async function buildApp(deps: Deps) {
       return reply.code(400).send({ code: 'VALIDATION', message: first?.message ?? 'Invalid request', ...(field ? { field } : {}) });
     }
     const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
-    if (status >= 500) req.log.error({ errName: err.name, errCode: err.code }, 'request_failed');
+    if (status >= 500) req.log.error({ errName: err.name, errCode: err.code, errMessage: err.message }, 'request_failed');
     const code = status === 429 ? 'RATE_LIMITED' : status >= 500 ? 'INTERNAL' : (err.code ?? 'BAD_REQUEST');
     return reply.code(status).send({ code, message: status >= 500 ? 'Something went wrong' : err.message });
   });

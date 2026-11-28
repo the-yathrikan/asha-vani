@@ -21,6 +21,12 @@ language sql stable set search_path = public, extensions as $$
   where score > 0 order by score desc, name limit p_limit;
 $$;
 
+-- Ensure service_role has full access to all public tables, sequences, and functions.
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+
 -- Restrict the private audio bucket to expected audio MIME types and 5 MB max file size.
 update storage.buckets
 set

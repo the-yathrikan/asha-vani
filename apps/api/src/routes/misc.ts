@@ -3,8 +3,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
-  AudioUploadRequestSchema, AudioUploadResponseSchema, DueTodayResponseSchema, HealthResponseSchema, indiaToday,
-  MatchQuerySchema, MatchResponseSchema, MeResponseSchema, SttQuerySchema, SttResponseSchema, TtsRequestSchema, TtsResponseSchema,
+  AudioUploadRequestSchema, AudioUploadResponseSchema, dayOfLife, DueTodayResponseSchema, HealthResponseSchema, indiaToday,
+  MatchQuerySchema, MatchResponseSchema, MeResponseSchema, NewbornsResponseSchema, SttQuerySchema, SttResponseSchema, TtsRequestSchema, TtsResponseSchema,
 } from '@asha/shared';
 import type { Deps } from '../deps';
 import { AppError, notFound } from '../errors';
@@ -36,6 +36,20 @@ export const miscRoutes = (deps: Deps): FastifyPluginAsync => async (fastify) =>
   app.get('/beneficiaries/match', {
     schema: { tags: ['beneficiaries'], querystring: MatchQuerySchema, response: { 200: MatchResponseSchema, ...errors } },
   }, async (req) => ({ matches: await deps.repo.matchBeneficiaries(requireAsha(req), req.query.q, 3) }));
+
+  app.get('/beneficiaries/newborns', {
+    schema: { tags: ['beneficiaries'], response: { 200: NewbornsResponseSchema, ...errors } },
+  }, async (req) => {
+    const today = indiaToday(now());
+    const all = await deps.repo.listBeneficiaries(requireAsha(req));
+    const beneficiaries = all
+      .filter((b) => {
+        const d = dayOfLife(b.dob, today);
+        return d >= 1 && d <= 42;
+      })
+      .map(({ ashaId: _a, ...b }) => b);
+    return { beneficiaries };
+  });
 
   app.get('/due-today', { schema: { tags: ['beneficiaries'], response: { 200: DueTodayResponseSchema, ...errors } } }, async (req) => {
     const date = indiaToday(now());

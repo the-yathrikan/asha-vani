@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { message, type Beneficiary, type DueItem, type DueTodayResponse, LANG_NAMES, LANGS } from '@asha/shared';
+import { message, type Beneficiary, type DueItem, type DueTodayResponse, type NewbornsResponse, LANG_NAMES, LANGS } from '@asha/shared';
 import { Btn, Mic, Top } from '../components/ui';
 import { api } from '../lib/api';
 import { ui } from '../lib/i18n';
@@ -9,12 +9,13 @@ import { onSyncChange, wasSubmitted } from '../lib/sync';
 import { useApp } from '../state';
 
 /** Full-screen picker with big tap cards for newborns. */
-function BabyPicker({ babies, onPick, onBack }: { babies: Beneficiary[]; onPick(b: Beneficiary): void; onBack(): void }) {
+function BabyPicker({ babies, loading, onPick, onBack }: { babies: Beneficiary[]; loading: boolean; onPick(b: Beneficiary): void; onBack(): void }) {
   const { lang } = useApp();
   return (
     <main className="screen">
       <Top title={ui(lang, 'chooseBaby')} right={<button onClick={onBack}>{ui(lang, 'back').text}</button>} />
       <div className="stack">
+        {loading && babies.length === 0 && <p className="gloss">…</p>}
         {babies.map((b) => (
           <button key={b.id} className="due-item" onClick={() => onPick(b)} data-testid={`pick-${b.id}`}>
             <span>
@@ -23,7 +24,7 @@ function BabyPicker({ babies, onPick, onBack }: { babies: Beneficiary[]; onPick(
             </span>
           </button>
         ))}
-        {babies.length === 0 && <p>{ui(lang, 'nothingDue').text}</p>}
+        {!loading && babies.length === 0 && <p>{ui(lang, 'nothingDue').text}</p>}
       </div>
     </main>
   );
@@ -35,8 +36,26 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [tick, setTick] = useState(0);
   const [showBabyPicker, setShowBabyPicker] = useState(false);
+  const [fetchedBabies, setFetchedBabies] = useState<Beneficiary[] | null>(null);
 
   useEffect(() => onSyncChange(() => setTick((t) => t + 1)), []);
+  useEffect(() => {
+    if (!showBabyPicker) return;
+    let live = true;
+    (async () => {
+      try {
+        const r = await api<NewbornsResponse>('/beneficiaries/newborns');
+        await cachePut('newborns', r);
+        if (live) setFetchedBabies(r.beneficiaries);
+      } catch {
+        const cached = await cacheGet<NewbornsResponse>('newborns');
+        if (live) setFetchedBabies(cached?.beneficiaries ?? []);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [showBabyPicker, online]);
   useEffect(() => {
     let live = true;
     (async () => {
@@ -66,18 +85,22 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
   const open = (i: DueItem) =>
     i.kind === 'newborn' ? go({ name: 'newbornNote', beneficiary: i.beneficiary }) : go({ name: 'cbacSpeak', beneficiary: i.beneficiary, autoStart: true });
 
-  // Newborns from due-today list, plus any known beneficiaries that look like babies (dob within 42 days)
+  // Newborns from /beneficiaries/newborns, due-today list, and any known beneficiaries within 42 days
   const newbornBeneficiaries: Beneficiary[] = (() => {
     const seen = new Set<string>();
     const result: Beneficiary[] = [];
-    // Due-today newborns first
+    for (const b of fetchedBabies ?? []) {
+      if (!seen.has(b.id)) {
+        seen.add(b.id);
+        result.push(b);
+      }
+    }
     for (const i of items ?? []) {
       if (i.kind === 'newborn' && !seen.has(i.beneficiary.id)) {
         seen.add(i.beneficiary.id);
         result.push(i.beneficiary);
       }
     }
-    // Then any known beneficiaries with dob within 42 days (newborn age)
     const today = new Date();
     for (const b of known) {
       if (seen.has(b.id)) continue;
@@ -92,7 +115,7 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
   })();
 
   if (showBabyPicker) {
-    return <BabyPicker babies={newbornBeneficiaries} onPick={(b) => go({ name: 'newbornNote', beneficiary: b })} onBack={() => setShowBabyPicker(false)} />;
+    return <BabyPicker babies={newbornBeneficiaries} loading={fetchedBabies === null} onPick={(b) => go({ name: 'newbornNote', beneficiary: b })} onBack={() => setShowBabyPicker(false)} />;
   }
 
   return (

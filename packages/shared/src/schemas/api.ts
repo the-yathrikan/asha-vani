@@ -149,6 +149,11 @@ export const MatchResponseSchema = z.object({
 });
 export type MatchResponse = z.infer<typeof MatchResponseSchema>;
 
+export const NewbornsResponseSchema = z.object({
+  beneficiaries: z.array(BeneficiarySchema),
+});
+export type NewbornsResponse = z.infer<typeof NewbornsResponseSchema>;
+
 export const DueItemSchema = z.object({
   beneficiary: BeneficiarySchema,
   kind: z.enum(['cbac', 'newborn']),

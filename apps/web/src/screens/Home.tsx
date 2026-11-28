@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { message, type DueItem, type DueTodayResponse, LANG_NAMES, LANGS } from '@asha/shared';
+import { message, type Beneficiary, type DueItem, type DueTodayResponse, LANG_NAMES, LANGS } from '@asha/shared';
 import { Btn, Mic, Top } from '../components/ui';
 import { api } from '../lib/api';
 import { ui } from '../lib/i18n';
@@ -8,11 +8,33 @@ import { pendingSummary } from '../lib/store/outbox';
 import { onSyncChange, wasSubmitted } from '../lib/sync';
 import { useApp } from '../state';
 
+/** Full-screen picker with big tap cards for newborns. */
+function BabyPicker({ babies, onPick, onBack }: { babies: Beneficiary[]; onPick(b: Beneficiary): void; onBack(): void }) {
+  const { lang } = useApp();
+  return (
+    <main className="screen">
+      <Top title={ui(lang, 'chooseBaby')} right={<button onClick={onBack}>{ui(lang, 'back').text}</button>} />
+      <div className="stack">
+        {babies.map((b) => (
+          <button key={b.id} className="due-item" onClick={() => onPick(b)} data-testid={`pick-${b.id}`}>
+            <span>
+              <span className="btn-label">{b.name}</span>
+              <span className="gloss">{b.householdNo}</span>
+            </span>
+          </button>
+        ))}
+        {babies.length === 0 && <p>{ui(lang, 'nothingDue').text}</p>}
+      </div>
+    </main>
+  );
+}
+
 export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'savedOffline'; onLogout(): void; onKnown(items: DueItem[]): void }) {
-  const { lang, setLang, rate, setRate, go, online } = useApp();
+  const { lang, setLang, rate, setRate, go, online, known } = useApp();
   const [items, setItems] = useState<DueItem[] | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [tick, setTick] = useState(0);
+  const [showBabyPicker, setShowBabyPicker] = useState(false);
 
   useEffect(() => onSyncChange(() => setTick((t) => t + 1)), []);
   useEffect(() => {
@@ -43,7 +65,35 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
   };
   const open = (i: DueItem) =>
     i.kind === 'newborn' ? go({ name: 'newbornNote', beneficiary: i.beneficiary }) : go({ name: 'cbacSpeak', beneficiary: i.beneficiary, autoStart: true });
-  const babies = (items ?? []).filter((i) => i.kind === 'newborn');
+
+  // Newborns from due-today list, plus any known beneficiaries that look like babies (dob within 42 days)
+  const newbornBeneficiaries: Beneficiary[] = (() => {
+    const seen = new Set<string>();
+    const result: Beneficiary[] = [];
+    // Due-today newborns first
+    for (const i of items ?? []) {
+      if (i.kind === 'newborn' && !seen.has(i.beneficiary.id)) {
+        seen.add(i.beneficiary.id);
+        result.push(i.beneficiary);
+      }
+    }
+    // Then any known beneficiaries with dob within 42 days (newborn age)
+    const today = new Date();
+    for (const b of known) {
+      if (seen.has(b.id)) continue;
+      const dob = new Date(b.dob);
+      const ageDays = Math.floor((today.getTime() - dob.getTime()) / 86_400_000);
+      if (ageDays >= 0 && ageDays <= 42) {
+        seen.add(b.id);
+        result.push(b);
+      }
+    }
+    return result;
+  })();
+
+  if (showBabyPicker) {
+    return <BabyPicker babies={newbornBeneficiaries} onPick={(b) => go({ name: 'newbornNote', beneficiary: b })} onBack={() => setShowBabyPicker(false)} />;
+  }
 
   return (
     <main className="screen">
@@ -60,7 +110,7 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
       </div>
       <div className="row">
         <Btn s={ui(lang, 'cbac')} onClick={() => go({ name: 'cbacSpeak', autoStart: true })} testId="tile-cbac" />
-        <Btn s={ui(lang, 'newborn')} onClick={() => babies[0] && go({ name: 'newbornNote', beneficiary: babies[0].beneficiary })} disabled={babies.length === 0} testId="tile-newborn" />
+        <Btn s={ui(lang, 'newborn')} onClick={() => setShowBabyPicker(true)} testId="tile-newborn" />
       </div>
       <section className="stack" aria-labelledby="due-h">
         <h2 id="due-h">{ui(lang, 'dueToday').text}<span className="gloss">{ui(lang, 'dueToday').gloss}</span></h2>

@@ -1,25 +1,27 @@
--- Optional demo seed script for testing against a live Supabase project.
+-- Demo seed script for ASHA Vaani.
 -- Prerequisites:
 -- 1. Apply 0001_init.sql and 0002_production_hardening.sql.
--- 2. Sign in once via Phone OTP (or create users in Supabase Auth) for the ASHA and ANM phone numbers below,
---    then replace the placeholder UUIDs or look them up from auth.users / public.users.
+-- 2. Create auth users for the ASHA (+919800000001) and ANM (+919800000002).
+--    The handle_new_user() trigger auto-creates rows in public.users.
 --
--- Example usage after creating an ASHA user (+919800000001) and ANM user (+919800000002):
--- update public.users
--- set name = 'Sunanda Kale',
---     role = 'asha',
---     anm_id = (select id from public.users where phone = '+919800000002' limit 1)
--- where phone = '+919800000001';
---
--- insert into public.beneficiaries (asha_id, name, name_latin, household_no, sex, dob)
--- select u.id, v.name, v.name_latin, v.household_no, v.sex, v.dob
--- from public.users u
--- cross join (values
---   ('Ramesh Patil', 'ramesh patil', 'H-12', 'male', date '1978-03-14'),
---   ('Ramesh Pawar', 'ramesh pawar', 'H-31', 'male', date '1969-08-02'),
---   ('Rakesh More', 'rakesh more', 'H-07', 'male', date '1981-01-20'),
---   ('Sunita Jadhav', 'sunita jadhav', 'H-19', 'female', date '1972-11-05'),
---   ('Baby of Lata Shinde', 'baby of lata shinde', 'H-22', 'female', current_date - interval '2 days')
--- ) as v(name, name_latin, household_no, sex, dob)
--- where u.phone = '+919800000001'
--- on conflict do nothing;
+-- All dates are relative to current_date so "due today" always works.
+
+-- Set roles and link ASHA → ANM
+UPDATE public.users SET role = 'asha', name = 'Sunanda Kale' WHERE phone = '+919800000001';
+UPDATE public.users SET role = 'anm',  name = 'Priya Deshmukh' WHERE phone = '+919800000002';
+UPDATE public.users
+SET anm_id = (SELECT id FROM public.users WHERE phone = '+919800000002')
+WHERE phone = '+919800000001';
+
+-- Seed beneficiaries with date-relative DOBs:
+--   • Ramesh Patil: adult born ~40 years ago → CBAC due today (age ≥ 30, no prior CBAC)
+--   • Baby of Lata Shinde: born 6 days ago → day-7 newborn visit due today
+INSERT INTO public.beneficiaries (asha_id, name, name_latin, household_no, sex, dob)
+SELECT u.id, v.name, v.name_latin, v.household_no, v.sex, v.dob
+FROM public.users u
+CROSS JOIN (VALUES
+  ('Ramesh Patil',         'ramesh patil',          'H-12', 'male',   current_date - interval '40 years'),
+  ('Baby of Lata Shinde',  'baby of lata shinde',   'H-22', 'female', current_date - interval '6 days')
+) AS v(name, name_latin, household_no, sex, dob)
+WHERE u.phone = '+919800000001'
+ON CONFLICT DO NOTHING;

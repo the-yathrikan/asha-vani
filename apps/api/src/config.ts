@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+const optStr = z.preprocess(emptyToUndefined, z.string().optional());
+const optUrl = z.preprocess(emptyToUndefined, z.string().url().optional());
 
 const EnvSchema = z
   .object({
@@ -15,27 +18,27 @@ const EnvSchema = z
     AUTH_MODE: z.enum(['supabase', 'dev']).default('supabase'),
     /** memory = seeded in-process store (dev/tests); supabase = Postgres via service role. */
     REPO: z.enum(['memory', 'supabase']).default('supabase'),
-    SUPABASE_URL: z.string().url().optional(),
-    SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+    SUPABASE_URL: optUrl,
+    SUPABASE_SERVICE_ROLE_KEY: optStr,
     SUPABASE_AUDIO_BUCKET: z.string().default('audio'),
 
     LLM_PROVIDER: z.enum(['rules', 'openai-compatible']).default('rules'),
     /** Must be an India-region endpoint (e.g. Sarvam, Azure OpenAI Central India, Vertex AI asia-south1). */
-    LLM_BASE_URL: z.string().url().optional(),
-    LLM_API_KEY: z.string().optional(),
+    LLM_BASE_URL: optUrl,
+    LLM_API_KEY: optStr,
     LLM_AUTH_HEADER: z.string().default('authorization'),
-    LLM_MODEL: z.string().optional(),
+    LLM_MODEL: optStr,
     LLM_TIMEOUT_MS: z.coerce.number().int().default(6000),
 
     SMS_PROVIDER: z.enum(['console', 'msg91']).default('console'),
-    MSG91_AUTH_KEY: z.string().optional(),
-    MSG91_TEMPLATE_ID: z.string().optional(),
-    MSG91_SENDER_ID: z.string().optional(),
-    SMS_DLR_TOKEN: z.string().optional(),
+    MSG91_AUTH_KEY: optStr,
+    MSG91_TEMPLATE_ID: optStr,
+    MSG91_SENDER_ID: optStr,
+    SMS_DLR_TOKEN: optStr,
 
     STT_PROVIDER: z.enum(['none', 'sarvam']).default('none'),
     TTS_PROVIDER: z.enum(['none', 'sarvam']).default('none'),
-    SARVAM_API_KEY: z.string().optional(),
+    SARVAM_API_KEY: optStr,
 
     RATE_LIMIT_PER_MIN: z.coerce.number().int().default(120),
     AUDIO_RETENTION_DAYS: z.coerce.number().int().default(30),

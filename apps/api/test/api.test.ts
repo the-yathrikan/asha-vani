@@ -11,11 +11,16 @@ const RAMESH = 'Ramesh, age 48, smokes bidi daily, waist 92 cm, no cough or feve
 const NEWBORN_MR = 'बाळाचे पाय थंड लागतात, नीट दूध ओढत नाही';
 
 describe('auth', () => {
-  it('healthz and openapi are public', async () => {
-    const { get } = await setup();
+  it('health, healthz and openapi are public', async () => {
+    const { get, app } = await setup({ CORS_ORIGINS: 'https://asha.vercel.app/,https://*.vercel.app' });
+    expect((await get('/health', {})).json()).toEqual({ ok: true, version: '0.1.0' });
     expect((await get('/healthz', {})).json()).toEqual({ ok: true, version: '0.1.0' });
+    const corsOk = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://asha-preview.vercel.app' } });
+    expect(corsOk.headers['access-control-allow-origin']).toBe('https://asha-preview.vercel.app');
+    const corsDenied = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://evil.example' } });
+    expect(corsDenied.headers['access-control-allow-origin']).toBeUndefined();
     const spec = (await get('/openapi.json', {})).json();
-    expect(Object.keys(spec.paths)).toEqual(expect.arrayContaining(['/extract/cbac', '/cbac', '/visits', '/alerts', '/due-today', '/beneficiaries/match']));
+    expect(Object.keys(spec.paths)).toEqual(expect.arrayContaining(['/health', '/healthz', '/extract/cbac', '/cbac', '/visits', '/alerts', '/due-today', '/beneficiaries/match']));
   });
 
   it('rejects missing, malformed, foreign-signed, expired and wrong-issuer tokens with one error shape', async () => {

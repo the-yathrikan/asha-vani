@@ -1,0 +1,25 @@
+-- Optional demo seed script for testing against a live Supabase project.
+-- Prerequisites:
+-- 1. Apply 0001_init.sql and 0002_production_hardening.sql.
+-- 2. Sign in once via Phone OTP (or create users in Supabase Auth) for the ASHA and ANM phone numbers below,
+--    then replace the placeholder UUIDs or look them up from auth.users / public.users.
+--
+-- Example usage after creating an ASHA user (+919800000001) and ANM user (+919800000002):
+-- update public.users
+-- set name = 'Sunanda Kale',
+--     role = 'asha',
+--     anm_id = (select id from public.users where phone = '+919800000002' limit 1)
+-- where phone = '+919800000001';
+--
+-- insert into public.beneficiaries (asha_id, name, name_latin, household_no, sex, dob)
+-- select u.id, v.name, v.name_latin, v.household_no, v.sex, v.dob
+-- from public.users u
+-- cross join (values
+--   ('Ramesh Patil', 'ramesh patil', 'H-12', 'male', date '1978-03-14'),
+--   ('Ramesh Pawar', 'ramesh pawar', 'H-31', 'male', date '1969-08-02'),
+--   ('Rakesh More', 'rakesh more', 'H-07', 'male', date '1981-01-20'),
+--   ('Sunita Jadhav', 'sunita jadhav', 'H-19', 'female', date '1972-11-05'),
+--   ('Baby of Lata Shinde', 'baby of lata shinde', 'H-22', 'female', current_date - interval '2 days')
+-- ) as v(name, name_latin, household_no, sex, dob)
+-- where u.phone = '+919800000001'
+-- on conflict do nothing;

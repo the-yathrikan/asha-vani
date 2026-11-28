@@ -7,15 +7,16 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
  * Phone OTP login. With Supabase configured, uses Supabase Auth (Mumbai project);
  * otherwise the API's development login (fixed OTP 123456).
  */
-const gotrue = SUPABASE_URL
-  ? new GoTrueClient({
-      url: `${SUPABASE_URL}/auth/v1`,
-      headers: { apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-      storageKey: 'asha.auth',
-      autoRefreshToken: true,
-      persistSession: true,
-    })
-  : null;
+const gotrue =
+  SUPABASE_URL && SUPABASE_ANON_KEY
+    ? new GoTrueClient({
+        url: `${SUPABASE_URL}/auth/v1`,
+        headers: { apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+        storageKey: 'asha.auth',
+        autoRefreshToken: true,
+        persistSession: true,
+      })
+    : null;
 
 const DEV_KEY = 'asha.devToken';
 

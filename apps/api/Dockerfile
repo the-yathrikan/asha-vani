@@ -13,9 +13,11 @@ COPY apps/api apps/api
 RUN pnpm --filter @asha/api build && pnpm --filter @asha/api deploy --prod --legacy /out && cp -r apps/api/dist /out/dist
 
 FROM node:22-slim
-ENV NODE_ENV=production PORT=8080
+ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build /out /app
 USER node
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 CMD ["node", "dist/server.js"]

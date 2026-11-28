@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: asha-vaani-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @asha/api build
+    startCommand: pnpm --filter @asha/api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: AUTH_MODE
+        value: supabase
+      - key: REPO
+        value: supabase
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_AUDIO_BUCKET
+        value: audio
+      - key: LLM_PROVIDER
+        value: rules
+      - key: SMS_PROVIDER
+        value: console
+      - key: STT_PROVIDER
+        value: none
+      - key: TTS_PROVIDER
+        value: none

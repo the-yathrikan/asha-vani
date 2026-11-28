@@ -27,6 +27,11 @@ declare module 'fastify' {
 
 export type App = FastifyInstance & { withTypeProvider(): FastifyInstance };
 
+function matchesCorsPattern(pattern: string, origin: string): boolean {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${escaped}$`).test(origin);
+}
+
 export async function buildApp(deps: Deps) {
   const app = Fastify({
     trustProxy: true,
@@ -49,10 +54,22 @@ export async function buildApp(deps: Deps) {
   // Raw audio bodies for /stt.
   app.addContentTypeParser(/^audio\//, { parseAs: 'buffer', bodyLimit: 5_000_000 }, (_req, body, done) => done(null, body));
 
+  const allowedOrigins = deps.config.CORS_ORIGINS.split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
   await app.register(cors, {
-    origin: deps.config.CORS_ORIGINS.split(',').map((s) => s.trim()),
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true);
+      const clean = origin.replace(/\/+$/, '');
+      const ok = allowedOrigins.some((allowed) =>
+        allowed === '*' || allowed === clean || (allowed.includes('*') && matchesCorsPattern(allowed, clean)),
+      );
+      cb(null, ok);
+    },
     allowedHeaders: ['authorization', 'content-type', IDEMPOTENCY_HEADER],
-    methods: ['GET', 'POST', 'PUT'],
+    exposedHeaders: ['idempotent-replay'],
+    methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
   });
 
   await app.register(swagger, {

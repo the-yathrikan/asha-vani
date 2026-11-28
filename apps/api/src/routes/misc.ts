@@ -17,6 +17,11 @@ export const miscRoutes = (deps: Deps): FastifyPluginAsync => async (fastify) =>
   const app = fastify.withTypeProvider<ZodTypeProvider>();
   const now = () => deps.now?.() ?? new Date();
 
+  app.get('/health', { config: { public: true }, schema: { tags: ['ops'], response: { 200: HealthResponseSchema } } }, async () => ({
+    ok: true as const,
+    version: deps.config.APP_VERSION,
+  }));
+
   app.get('/healthz', { config: { public: true }, schema: { tags: ['ops'], response: { 200: HealthResponseSchema } } }, async () => ({
     ok: true as const,
     version: deps.config.APP_VERSION,

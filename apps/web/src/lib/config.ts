@@ -1,6 +1,7 @@
-export const API_URL: string = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8080';
-export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '';
-export const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim() || 'http://localhost:8080';
+export const API_URL: string = rawApiUrl.replace(/\/+$/, '');
+export const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '').replace(/\/+$/, '');
+export const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
 /** Client-side timeout from the spec: after 8 s keep the recording, show Retry and typing. */
 export const API_TIMEOUT_MS = 8000;
 

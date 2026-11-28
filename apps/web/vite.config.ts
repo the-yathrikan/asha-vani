@@ -8,7 +8,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['icon.svg', 'prompts/manifest.json'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'prompts/manifest.json'],
       manifest: {
         name: 'ASHA Vaani',
         short_name: 'ASHA Vaani',

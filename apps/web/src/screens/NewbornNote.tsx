@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { currentVisitDay, indiaToday, VISIT_DAYS, type Beneficiary, type Lang } from '@asha/shared';
 import { SpeakPanels, useSpeakFlow } from '../components/SpeakFlow';
-import { Prompt, RingMic, Top } from '../components/ui';
+import { Btn, Prompt, RingMic, Top } from '../components/ui';
 import { extractNewborn } from '../lib/extract';
 import { ui } from '../lib/i18n';
 import { useApp } from '../state';
@@ -41,6 +41,9 @@ export function NewbornNote({ beneficiary }: { beneficiary: Beneficiary }) {
       </div>
       <div className="card transcript" aria-live="polite" data-testid="transcript">{flow.transcript || '…'}</div>
       <SpeakPanels flow={flow} />
+      {(flow.phase === 'idle' || flow.phase === 'listening') && (
+        <Btn s={ui(lang, 'typeInstead')} onClick={() => { flow.stop(); flow.setPhase('typing'); }} testId="type-instead" />
+      )}
     </main>
   );
 }

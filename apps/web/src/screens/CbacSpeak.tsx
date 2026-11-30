@@ -54,8 +54,8 @@ export function CbacSpeak({ beneficiary, autoStart }: { beneficiary?: Beneficiar
         ))}
       </ul>
       <SpeakPanels flow={flow} />
-      {flow.phase === 'idle' && flow.transcript === '' && (
-        <Btn s={ui(lang, 'typeInstead')} onClick={() => flow.setPhase('typing')} testId="type-instead" />
+      {(flow.phase === 'idle' || flow.phase === 'listening') && (
+        <Btn s={ui(lang, 'typeInstead')} onClick={() => { flow.stop(); flow.setPhase('typing'); }} testId="type-instead" />
       )}
     </main>
   );

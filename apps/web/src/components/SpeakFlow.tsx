@@ -66,13 +66,13 @@ export function useSpeakFlow(opts: {
     setPhase('listening');
     setTranscript('');
     let r: ListenResult = await voice.listen({ lang: l, maxMs: optsRef.current.maxMs, silenceMs: 2000, record: true, onInterim: setTranscript });
-    if (r.error === 'aborted') return setPhase('idle');
+    if (r.error === 'aborted') return setPhase((p) => (p === 'typing' ? 'typing' : 'idle'));
     while (isNoisy(r)) {
       failures.current += 1;
       if (failures.current >= 2) return optsRef.current.onTapFallback(r.audio);
       await voice.say(message(l, 'noise'), 'noise', l);
       r = await voice.listen({ lang: l, maxMs: optsRef.current.maxMs, silenceMs: 2000, record: true, onInterim: setTranscript });
-      if (r.error === 'aborted') return setPhase('idle');
+      if (r.error === 'aborted') return setPhase((p) => (p === 'typing' ? 'typing' : 'idle'));
     }
     setTranscript(r.transcript);
     last.current = { text: r.transcript, audio: r.audio };

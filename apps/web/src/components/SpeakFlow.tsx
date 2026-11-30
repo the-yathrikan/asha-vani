@@ -124,7 +124,15 @@ export function SpeakPanels({ flow }: { flow: ReturnType<typeof useSpeakFlow> })
   } else if (flow.phase === 'typing') {
     body = (
       <div className="card stack">
-        <textarea rows={4} value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="typed" aria-label={ui(lang, 'typeInstead').gloss} />
+        <textarea
+          rows={4}
+          autoFocus
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder="Hold your Wispr Flow key and speak…"
+          data-testid="typed"
+          aria-label={ui(lang, 'typeInstead').gloss}
+        />
         <Btn s={ui(lang, 'useTyped')} kind="primary" disabled={!typed.trim()} onClick={() => flow.typed(typed.trim())} testId="use-typed" />
       </div>
     );

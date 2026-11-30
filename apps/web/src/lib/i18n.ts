@@ -18,7 +18,7 @@ const UI = {
   due: { mr: 'बाकी', hi: 'बाकी', ml: 'ബാക്കി', en: 'Due' },
   visitDay: { mr: 'भेट दिवस', hi: 'विज़िट दिन', ml: 'സന്ദർശന ദിവസം', en: 'Visit day' },
   retry: { mr: 'पुन्हा प्रयत्न', hi: 'फिर कोशिश करें', ml: 'വീണ്ടും ശ്രമിക്കുക', en: 'Retry' },
-  typeInstead: { mr: 'टाइप करा', hi: 'टाइप करें', ml: 'ടൈപ്പ് ചെയ്യുക', en: 'Type instead' },
+  typeInstead: { mr: 'टाइप करा', hi: 'टाइप करें', ml: 'ടൈപ്പ് ചെയ്യുക', en: 'Type or dictate (Wispr Flow)' },
   useTyped: { mr: 'हे वापरा', hi: 'यह इस्तेमाल करें', ml: 'ഇത് ഉപയോഗിക്കുക', en: 'Use this' },
   correct: { mr: 'बरोबर', hi: 'सही', ml: 'ശരി', en: 'Correct' },
   speakCorrection: { mr: 'दुरुस्ती सांगा', hi: 'सुधार बोलें', ml: 'തിരുത്തൽ പറയുക', en: 'Speak correction' },

@@ -5,7 +5,7 @@ import { getToken } from './api';
 import { getStt, type ListenOptions, type ListenResult } from './speech/stt';
 import { speak, stopSpeaking } from './speech/tts';
 
-export const MIN_SNR_DB = 10;
+export const MIN_SNR_DB = 3;
 
 /** Too noisy to trust: no words, low signal-to-noise, or low recogniser confidence (missing/0 counts as low). */
 export function isNoisy(r: ListenResult): boolean {

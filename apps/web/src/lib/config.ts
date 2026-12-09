@@ -2,6 +2,7 @@ const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim() |
 export const API_URL: string = rawApiUrl.replace(/\/+$/, '');
 export const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '').replace(/\/+$/, '');
 export const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
+export const RECORD_FIRST = (import.meta.env.VITE_RECORD_FIRST as string | undefined)?.trim() === '1';
 /** Client-side timeout from the spec: after 8 s keep the recording, show Retry and typing. */
 export const API_TIMEOUT_MS = 8000;
 

@@ -1,5 +1,5 @@
 import type { DetectedLang, Lang } from '@asha/shared';
-import { API_URL, FAKE_SPEECH } from '../config';
+import { API_URL, FAKE_SPEECH, RECORD_FIRST } from '../config';
 import { startRecorder, type Recorder } from './recorder';
 import { testHooks } from '../testHooks';
 
@@ -56,7 +56,9 @@ export class WebSpeechStt implements SttAdapter {
 
   async listen(opts: ListenOptions): Promise<ListenResult> {
     const Ctor = SpeechRecognitionCtor();
-    if (!Ctor || localStorage.getItem(RECORD_FIRST_KEY) === '1') return this.fallback.listen(opts);
+    if (!Ctor || ((RECORD_FIRST || localStorage.getItem(RECORD_FIRST_KEY) === '1') && navigator.onLine)) {
+      return this.fallback.listen(opts);
+    }
     let recorder: Recorder | null = null;
     let stopRequested = false;
     const rec = new Ctor();

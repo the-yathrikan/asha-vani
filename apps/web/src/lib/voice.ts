@@ -11,8 +11,8 @@ export const MIN_SNR_DB = 3;
 export function isNoisy(r: ListenResult): boolean {
   if (r.error === 'aborted') return false;
   if (!r.transcript.trim() || r.error === 'no-speech') return true;
-  if (r.snrDb !== null && r.snrDb < MIN_SNR_DB) return true;
-  return r.confidenceReported && isLowSpeechConfidence(r.confidence);
+  if (r.confidenceReported) return isLowSpeechConfidence(r.confidence);
+  return false;
 }
 
 export function useVoice() {

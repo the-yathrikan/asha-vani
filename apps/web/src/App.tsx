@@ -51,7 +51,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B1413' : '#0D7A6F');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#090D16' : '#4F46E5');
   }, [theme]);
 
   const afterLogin = useCallback(async () => {

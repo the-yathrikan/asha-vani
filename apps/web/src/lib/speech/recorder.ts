@@ -36,8 +36,10 @@ export async function startRecorder(opts: RecorderOptions): Promise<Recorder> {
   ctx.createMediaStreamSource(stream).connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
   const levels: number[] = [];
+  let speechFrames = 0;
   let speechAt = 0;
   let silenced = false;
+  const startedAt = performance.now();
   const timer = setInterval(() => {
     analyser.getFloatTimeDomainData(buf);
     let sum = 0;
@@ -45,8 +47,14 @@ export async function startRecorder(opts: RecorderOptions): Promise<Recorder> {
     const rms = Math.sqrt(sum / buf.length);
     levels.push(rms);
     opts.onLevel?.(Math.min(1, rms * 8));
-    const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.1)] ?? 0;
-    if (rms > Math.max(SPEECH_MIN_RMS, floor * 3)) speechAt = performance.now();
+    // Ignore the first 400 ms mic-open transient and require >= 3 speech frames before arming silence auto-stop.
+    if (performance.now() - startedAt > 400) {
+      const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.1)] ?? 0;
+      if (rms > Math.max(SPEECH_MIN_RMS, floor * 2.5)) {
+        speechFrames += 1;
+        if (speechFrames >= 3) speechAt = performance.now();
+      }
+    }
     if (speechAt && !silenced && performance.now() - speechAt > opts.silenceMs) {
       silenced = true;
       opts.onSilence();

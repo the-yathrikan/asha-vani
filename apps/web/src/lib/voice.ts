@@ -10,7 +10,8 @@ export const MIN_SNR_DB = 3;
 /** Too noisy to trust: no words, low signal-to-noise, or low recogniser confidence (missing/0 counts as low). */
 export function isNoisy(r: ListenResult): boolean {
   if (r.error === 'aborted') return false;
-  if (!r.transcript.trim() || r.error === 'no-speech') return true;
+  const t = r.transcript.trim();
+  if (t.length < 2 || r.error === 'no-speech') return true;
   if (r.confidenceReported) return isLowSpeechConfidence(r.confidence);
   return false;
 }

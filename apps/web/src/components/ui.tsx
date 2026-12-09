@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Spoken } from '@asha/shared';
+import { useApp } from '../state';
 
 export function Prompt({ s, as = 'p' }: { s: Spoken; as?: 'p' | 'h2' }) {
   const Tag = as;
@@ -66,8 +67,8 @@ export function RingMic({ listening, seconds, level, onClick, label }: { listeni
   return (
     <div className="ring">
       <svg className="progress" viewBox="0 0 156 156" aria-hidden="true">
-        <circle cx="78" cy="78" r={r} fill="none" stroke="#d4d4d4" strokeWidth="4" />
-        <circle cx="78" cy="78" r={r} fill="none" stroke="#111" strokeWidth="4" strokeDasharray={c} strokeDashoffset={c * (1 - elapsed / seconds)} />
+        <circle cx="78" cy="78" r={r} fill="none" stroke="var(--line)" strokeWidth="4" />
+        <circle cx="78" cy="78" r={r} fill="none" stroke="var(--accent)" strokeWidth="4" strokeDasharray={c} strokeDashoffset={c * (1 - elapsed / seconds)} />
       </svg>
       <Mic listening={listening} level={level} onClick={onClick} label={label} />
       <span className="sr" aria-live="polite">{listening ? `${Math.ceil(seconds - elapsed)}` : ''}</span>
@@ -76,13 +77,26 @@ export function RingMic({ listening, seconds, level, onClick, label }: { listeni
 }
 
 export function Top({ title, right }: { title: Spoken; right?: ReactNode }) {
+  const { theme, toggleTheme } = useApp();
   return (
     <header className="top">
       <h1>
         {title.text}
         <span className="gloss">{title.gloss}</span>
       </h1>
-      {right}
+      <div className="top-actions">
+        <button
+          type="button"
+          className="theme-btn"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          data-testid="theme-toggle"
+        >
+          {theme === 'dark' ? '☀️' : '🌙'}
+        </button>
+        {right}
+      </div>
     </header>
   );
 }

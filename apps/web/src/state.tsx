@@ -10,11 +10,15 @@ export type Screen =
   | { name: 'newbornConfirm'; beneficiary: Beneficiary; visitDay: VisitDay; ext: ExtractNewbornResponse; transcript: string; audio: Blob | null; offline: boolean }
   | { name: 'alerts' };
 
+export type Theme = 'light' | 'dark';
+
 export interface AppCtx {
   lang: Lang;
   setLang(l: Lang): void;
   rate: number;
   setRate(r: number): void;
+  theme: Theme;
+  toggleTheme(): void;
   me: MeResponse | null;
   online: boolean;
   go(s: Screen): void;

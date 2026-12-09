@@ -4,7 +4,7 @@ import { api, setUnauthorizedHandler } from './lib/api';
 import { logout, restoreSession } from './lib/auth';
 import { cacheGet, cachePut } from './lib/store/idb';
 import { startSyncTriggers } from './lib/sync';
-import { Ctx, type Screen } from './state';
+import { Ctx, type Screen, type Theme } from './state';
 import { AlertsView } from './screens/AlertsView';
 import { CbacConfirm } from './screens/CbacConfirm';
 import { CbacSpeak } from './screens/CbacSpeak';
@@ -26,6 +26,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen | null>(null);
   const [lang, setLangState] = useState<Lang>(() => read<Lang>('asha.lang', 'mr'));
   const [rate, setRateState] = useState<number>(() => read('asha.rate', 1));
+  const [theme, setThemeState] = useState<Theme>(() => read<Theme>('asha.theme', 'light'));
   const [me, setMe] = useState<MeResponse | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [known, setKnown] = useState<Beneficiary[]>([]);
@@ -39,6 +40,19 @@ export function App() {
     setRateState(r);
     localStorage.setItem('asha.rate', JSON.stringify(r));
   }, []);
+  const toggleTheme = useCallback(() => {
+    setThemeState((t) => {
+      const next: Theme = t === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('asha.theme', JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B1413' : '#0D7A6F');
+  }, [theme]);
 
   const afterLogin = useCallback(async () => {
     setScreen({ name: 'home' });
@@ -66,7 +80,7 @@ export function App() {
   }, [afterLogin]);
 
   const onKnown = useCallback((items: DueItem[]) => setKnown(items.map((i) => i.beneficiary)), []);
-  const ctx = useMemo(() => ({ lang, setLang, rate, setRate, me, online, go: setScreen, known }), [lang, setLang, rate, setRate, me, online, known]);
+  const ctx = useMemo(() => ({ lang, setLang, rate, setRate, theme, toggleTheme, me, online, go: setScreen, known }), [lang, setLang, rate, setRate, theme, toggleTheme, me, online, known]);
 
   let body = null;
   if (screen?.name === 'login') body = <Login onLoggedIn={() => void afterLogin()} />;

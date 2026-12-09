@@ -135,6 +135,7 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
         <Btn s={ui(lang, 'cbac')} onClick={() => go({ name: 'cbacSpeak', autoStart: true })} testId="tile-cbac" />
         <Btn s={ui(lang, 'newborn')} onClick={() => setShowBabyPicker(true)} testId="tile-newborn" />
       </div>
+      <Btn s={ui(lang, 'anmAlerts')} onClick={() => go({ name: 'alerts' })} testId="tile-alerts" />
       <section className="stack" aria-labelledby="due-h">
         <h2 id="due-h">{ui(lang, 'dueToday').text}<span className="gloss">{ui(lang, 'dueToday').gloss}</span></h2>
         {items === null && <p className="gloss">…</p>}

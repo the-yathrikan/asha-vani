@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import {
-  alertSmsVars, cbacScore, CreateAlertRequestSchema, CreateAlertResponseSchema, ExtractCbacRequestSchema, ExtractCbacResponseSchema,
+  alertSmsVars, AlertsResponseSchema, cbacScore, CreateAlertRequestSchema, CreateAlertResponseSchema, ExtractCbacRequestSchema, ExtractCbacResponseSchema,
   ExtractNewbornRequestSchema, ExtractNewbornResponseSchema, indiaToday, renderAlertSms, SubmitCbacRequestSchema,
   SubmitCbacResponseSchema, SubmitVisitRequestSchema, SubmitVisitResponseSchema, valuesOf,
 } from '@asha/shared';
@@ -65,6 +65,31 @@ export const formRoutes = (deps: Deps): FastifyPluginAsync => async (fastify) =>
     const id = randomUUID();
     await deps.repo.insertVisit({ id, clientId: req.idempotencyKey!, ashaId, ...b });
     return reply.code(201).send({ id, status: 'submitted' as const });
+  });
+
+  app.get('/alerts', {
+    schema: { tags: ['alerts'], response: { 200: AlertsResponseSchema, ...errors } },
+  }, async (req) => {
+    const rows = await deps.repo.listAlertsForUser(req.auth!.userId);
+    const alerts = await Promise.all(
+      rows.map(async (a) => {
+        const b = await deps.repo.getBeneficiary(a.beneficiaryId);
+        const audioUrl = a.audioPath ? await deps.storage.createSignedReadUrl(a.audioPath, AUDIO_LINK_SECONDS).catch(() => null) : null;
+        return {
+          id: a.id,
+          beneficiaryId: a.beneficiaryId,
+          beneficiaryName: b?.name ?? 'Beneficiary',
+          householdNo: b?.householdNo ?? '',
+          toPhone: a.toPhone,
+          dangerSigns: a.dangerSigns,
+          smsText: a.smsText,
+          status: a.status,
+          audioUrl,
+          createdAt: a.createdAt,
+        };
+      }),
+    );
+    return { alerts };
   });
 
   app.post('/alerts', {

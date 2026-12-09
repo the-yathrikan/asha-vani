@@ -15,10 +15,10 @@ const toBeneficiary = (r: Row): BeneficiaryRow => ({
   id: r.id, name: r.name, householdNo: r.household_no, sex: r.sex, dob: r.dob, ashaId: r.asha_id,
 });
 
-const toAlert = (r: Row): AlertRow => ({
+const toAlert = (r: Row): AlertRow & { createdAt: string } => ({
   id: r.id, clientId: r.client_id, ashaId: r.asha_id, beneficiaryId: r.beneficiary_id, toPhone: r.to_phone,
   dangerSigns: r.danger_signs, audioPath: r.audio_path, smsText: r.sms_text, status: r.status,
-  attempts: r.attempts, providerId: r.provider_id, lastError: r.last_error,
+  attempts: r.attempts, providerId: r.provider_id, lastError: r.last_error, createdAt: r.created_at,
 });
 
 const toAudio = (r: Row): AudioRow => ({
@@ -78,6 +78,13 @@ export class SupabaseRepo implements Repo {
       danger_signs: a.dangerSigns, audio_path: a.audioPath, sms_text: a.smsText, status: a.status, attempts: a.attempts,
       provider_id: a.providerId, last_error: a.lastError,
     }));
+  }
+
+  async listAlertsForUser(userId: string) {
+    const user = await this.getUser(userId);
+    const q = this.db.from('alerts').select('*').order('created_at', { ascending: false }).limit(50);
+    const rows = check(await (user?.role === 'anm' ? q.eq('to_phone', user.phone) : q.eq('asha_id', userId)));
+    return (rows ?? []).map(toAlert);
   }
 
   async updateAlert(id: string, p: Partial<AlertRow>) {

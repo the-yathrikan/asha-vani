@@ -7,7 +7,8 @@ export type Screen =
   | { name: 'cbacSpeak'; beneficiary?: Beneficiary; autoStart: boolean }
   | { name: 'cbacConfirm'; beneficiary?: Beneficiary; ext: ExtractCbacResponse; transcript: string; audio: Blob | null; offline: boolean; tapOnly: boolean }
   | { name: 'newbornNote'; beneficiary: Beneficiary }
-  | { name: 'newbornConfirm'; beneficiary: Beneficiary; visitDay: VisitDay; ext: ExtractNewbornResponse; transcript: string; audio: Blob | null; offline: boolean };
+  | { name: 'newbornConfirm'; beneficiary: Beneficiary; visitDay: VisitDay; ext: ExtractNewbornResponse; transcript: string; audio: Blob | null; offline: boolean }
+  | { name: 'alerts' };
 
 export interface AppCtx {
   lang: Lang;

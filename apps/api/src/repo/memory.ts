@@ -44,7 +44,16 @@ export class MemoryRepo implements Repo {
     this.visits.push(row);
   }
   async insertAlert(row: AlertRow) {
-    this.alerts.push(row);
+    this.alerts.push({ ...row, createdAt: row.createdAt ?? new Date().toISOString() });
+  }
+  async listAlertsForUser(userId: string) {
+    const user = this.users.get(userId);
+    const rows = user?.role === 'anm'
+      ? this.alerts.filter((a) => a.toPhone === user.phone)
+      : this.alerts.filter((a) => a.ashaId === userId);
+    return [...rows]
+      .reverse()
+      .map((a) => ({ ...a, createdAt: a.createdAt ?? new Date().toISOString() }));
   }
   async updateAlert(id: string, patch: Partial<AlertRow>) {
     const a = this.alerts.find((x) => x.id === id);

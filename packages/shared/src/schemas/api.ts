@@ -121,6 +121,22 @@ export const CreateAlertResponseSchema = z.object({
 });
 export type CreateAlertResponse = z.infer<typeof CreateAlertResponseSchema>;
 
+export const AlertItemSchema = z.object({
+  id: UuidSchema,
+  beneficiaryId: UuidSchema,
+  beneficiaryName: z.string(),
+  householdNo: z.string(),
+  toPhone: z.string(),
+  dangerSigns: z.array(DangerSignSchema),
+  smsText: z.string(),
+  status: AlertStatusSchema,
+  audioUrl: z.string().url().nullable(),
+  createdAt: IsoDateTimeSchema,
+});
+export type AlertItem = z.infer<typeof AlertItemSchema>;
+export const AlertsResponseSchema = z.object({ alerts: z.array(AlertItemSchema) });
+export type AlertsResponse = z.infer<typeof AlertsResponseSchema>;
+
 /* ---------- /audio/upload-url ---------- */
 export const AudioUploadRequestSchema = z.object({
   kind: z.enum(['cbac', 'newborn']),

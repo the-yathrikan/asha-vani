@@ -62,6 +62,7 @@ export interface AlertRow {
   attempts: number;
   providerId: string | null;
   lastError: string | null;
+  createdAt?: string;
 }
 
 export interface AudioRow {
@@ -89,6 +90,7 @@ export interface Repo {
   insertCbac(row: CbacRow): Promise<void>;
   insertVisit(row: VisitRow): Promise<void>;
   insertAlert(row: AlertRow): Promise<void>;
+  listAlertsForUser(userId: string): Promise<(AlertRow & { createdAt: string })[]>;
   updateAlert(id: string, patch: Partial<Pick<AlertRow, 'status' | 'attempts' | 'providerId' | 'lastError'>>): Promise<void>;
   getAlertByProviderId(providerId: string): Promise<AlertRow | null>;
   insertAudio(row: AudioRow): Promise<void>;

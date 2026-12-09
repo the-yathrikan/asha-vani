@@ -24,6 +24,8 @@ const UI = {
   speakCorrection: { mr: 'दुरुस्ती सांगा', hi: 'सुधार बोलें', ml: 'തിരുത്തൽ പറയുക', en: 'Speak correction' },
   recordAgain: { mr: 'पुन्हा रेकॉर्ड', hi: 'फिर से रिकॉर्ड', ml: 'വീണ്ടും റെക്കോർഡ്', en: 'Record again' },
   alertAnm: { mr: 'ANM ला कळवा', hi: 'ANM को सूचना', ml: 'ANM-നെ അറിയിക്കുക', en: 'Alert ANM' },
+  anmAlerts: { mr: 'ANM सूचना', hi: 'ANM अलर्ट', ml: 'ANM അലേർട്ടുകൾ', en: 'ANM Alerts' },
+  noAlerts: { mr: 'अजून कोणतीही सूचना नाही', hi: 'अभी कोई अलर्ट नहीं', ml: 'ഇതുവരെ അലേർട്ടുകളില്ല', en: 'No alerts yet' },
   notChecked: { mr: 'तपासले नाही', hi: 'जांच नहीं हुई', ml: 'പരിശോധിച്ചില്ല', en: 'Not checked' },
   confirmSign: { mr: 'हे लक्षण आहे का?', hi: 'क्या यह लक्षण है?', ml: 'ഈ ലക്ഷണം ഉണ്ടോ?', en: 'Is this sign present?' },
   noneOfThese: { mr: 'यापैकी कोणी नाही', hi: 'इनमें से कोई नहीं', ml: 'ഇവരാരുമല്ല', en: 'None of these' },

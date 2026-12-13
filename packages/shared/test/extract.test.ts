@@ -85,6 +85,15 @@ describe('ruleExtractCbac', () => {
     expect(c.fields.waistCm.value).toBe(94);
     expect(ruleExtractCbac('no', 'en').name.value).toBeNull();
   });
+
+  it('name detection skips openers like "ok" / "ഓക്കെ" / "हां ठीक है" — never a name by themselves', () => {
+    expect(ruleExtractCbac('ഓക്കെ', 'ml').name.value).toBeNull();
+    expect(ruleExtractCbac('Okay.', 'en').name.value).toBeNull();
+    expect(ruleExtractCbac('okay, Ramesh, age 48', 'en').name.value).toBe('Ramesh');
+    expect(ruleExtractCbac('ok Ramesh Patil age 48', 'en').name.value).toBe('Ramesh Patil');
+    expect(ruleExtractCbac('हां ठीक है, रमेश पाटील, वय चाळीस', 'mr').name.value).toBe('रमेश पाटील');
+    expect(ruleExtractCbac('ഓക്കെ, രമേശ്, പ്രായം 48', 'ml').name.value).toBe('രമേശ്');
+  });
 });
 
 describe('heardFields', () => {

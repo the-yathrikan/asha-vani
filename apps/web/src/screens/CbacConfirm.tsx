@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  answerKindFor, applyCbacAnswer, askField, CBAC_FIELDS, cbacScore, confirmValuePrompt, dobFromAge, FIELD_LABELS, formatValue, indiaToday,
+  ageInYears, answerKindFor, applyCbacAnswer, askField, hasNegation, nameAfterNew, CBAC_FIELDS, cbacScore, confirmValuePrompt, dobFromAge, FIELD_LABELS, formatValue, indiaToday,
   isNewPersonAnswer, mergeCorrection, message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer,
   parseTobaccoAnswer, parseYesNo, rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, valuesOf, withEdits, word,
   type Beneficiary, type CbacAnswer, type CbacDraft, type CbacFields, type CbacQuestion, type ExtractCbacResponse, type MatchResponse,
@@ -18,7 +18,7 @@ import { useVoice } from '../lib/voice';
 import { useApp } from '../state';
 import { RiskGauge, Waveform } from '../components/viz';
 
-type Phase = 'pickName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
+type Phase = 'pickName' | 'newName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
 
 function questionPrompt(lang: Parameters<typeof message>[0], q: CbacQuestion, name: string | null): Spoken {
   switch (q.kind) {
@@ -78,8 +78,10 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
   const offline = props.offline || !online;
   const voiceAnswers = !props.tapOnly && !offline;
   const name = beneficiary?.name.split(' ')[0] ?? props.ext.name.value;
-  /** The name as extracted: what a new person is registered under. */
+  /** The name as extracted; for a new person it is read back and can be re-said or typed before registering. */
   const newName = props.ext.name.value?.trim() || null;
+  const [personName, setPersonName] = useState(newName ?? '');
+  const [nameRound, setNameRound] = useState(0);
   /** Set once she says this is someone not on her list; they are registered just before the form. */
   const isNew = useRef(false);
 
@@ -101,16 +103,18 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
         list = rankNameMatches(spokenName || '?', known);
       }
       if (!live) return;
+      // CBAC screens adults: babies and children on her list are never the person meant.
+      list = list.filter((m) => ageInYears(m.dob, indiaToday()) >= 18);
       setMatches(list);
-      if (!newName) return void (await voice.say(message(lang, 'whoIsThis', { name: spokenName }, { name: spokenName })));
-      // Nobody on her list sounds like this: no question, register them.
+      // Nobody on her list sounds like this: no question, register them (the name is confirmed next).
       if (list.length === 0) return startNew();
       await voice.say(message(lang, 'fromListOrNew', { name: list[0]!.name }));
       if (!live || !voiceAnswers) return;
       const r = await voice.listen({ maxMs: 8000 });
       if (!live || r.error === 'aborted') return;
       setHeard(r.transcript);
-      if (isNewPersonAnswer(r.transcript)) return startNew();
+      // "नवीन, राजेश काळे": the name said with "new" replaces whatever was heard first.
+      if (isNewPersonAnswer(r.transcript)) return startNew(nameAfterNew(r.transcript));
       if (parseYesNo(r.transcript) === 'yes') return pick(list[0]!);
       const said = rankNameMatches(r.transcript, list, 1)[0];
       if (said && said.score >= 0.5) pick(list.find((m) => m.id === said.id)!);
@@ -129,19 +133,52 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     setPhase('ask');
   };
 
-  // --- Someone new: needs a sex to be registered; age comes from the form at submit. ---
-  const startNew = () => {
+  // --- Someone new: confirm the name, then sex if missing; age comes from the form at submit. ---
+  const startNew = (said?: string) => {
     voice.cancel();
-    const sex = draft.fields.sex.value;
-    if (sex === null) return setPhase('newSex');
-    createNew(sex);
+    setHeard('');
+    if (said) setPersonName(said);
+    setNameRound(0);
+    setPhase('newName');
   };
 
-  const createNew = (sex: Sex, answered?: { via: 'voice' | 'tap'; source: string | null }) => {
+  const confirmName = (n: string) => {
+    voice.cancel();
+    setHeard('');
+    setPersonName(n);
+    const sex = draft.fields.sex.value;
+    if (sex === null) return setPhase('newSex');
+    createNew(n, sex);
+  };
+
+  // Read the name back: "correct"/"yes" keeps it, a name replaces it and is read back again.
+  useEffect(() => {
+    if (phase !== 'newName') return;
+    let live = true;
+    (async () => {
+      const n = personName.trim();
+      await voice.say(n ? message(lang, 'confirmNewName', { name: n }) : message(lang, 'askPersonName'));
+      if (!live || !voiceAnswers || nameRound >= 3) return;
+      const r = await voice.listen({ maxMs: 8000 });
+      if (!live || r.error === 'aborted') return;
+      setHeard(r.transcript);
+      if (n && (parseConfirm(r.transcript) || parseYesNo(r.transcript) === 'yes')) return confirmName(n);
+      const said = parseYesNo(r.transcript) === null && !hasNegation(r.transcript) ? nameAfterNew(r.transcript) : '';
+      if (said) setPersonName(said);
+      setNameRound((x) => x + 1);
+    })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, nameRound]);
+
+  const createNew = (n: string, sex: Sex, answered?: { via: 'voice' | 'tap'; source: string | null }) => {
     voice.cancel();
     setHeard('');
     isNew.current = true;
-    setBeneficiary(newBeneficiary({ name: newName!, sex, dob: indiaToday() }));
+    setBeneficiary(newBeneficiary({ name: n, sex, dob: indiaToday() }));
     if (answered) setDraft((d) => applyCbacAnswer(d, { kind: 'missing', field: 'sex' }, { kind: 'value', value: sex }, answered.via, now(), answered.source));
     setPhase('ask');
   };
@@ -150,13 +187,13 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     if (phase !== 'newSex') return;
     let live = true;
     (async () => {
-      await voice.say(askField(lang, 'sex', newName));
+      await voice.say(askField(lang, 'sex', personName.trim()));
       if (!live || !voiceAnswers) return;
       const r = await voice.listen({ maxMs: 8000 });
       if (!live || r.error === 'aborted') return;
       setHeard(r.transcript);
       const sex = parseSexAnswer(r.transcript);
-      if (sex) createNew(sex, { via: 'voice', source: r.transcript });
+      if (sex) createNew(personName.trim(), sex, { via: 'voice', source: r.transcript });
     })();
     return () => {
       live = false;
@@ -307,7 +344,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
 
       {phase === 'pickName' && (
         <section className="stack">
-          <Prompt s={newName && matches?.length
+          <Prompt s={matches?.length
             ? message(lang, 'fromListOrNew', { name: matches[0]!.name })
             : message(lang, 'whoIsThis', { name: props.ext.name.value ?? '' }, { name: props.ext.name.value ?? '' })} />
           {matches?.map((m) => (
@@ -315,22 +352,43 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
               <span><span className="btn-label">{m.name}</span><span className="gloss">{m.householdNo}</span></span>
             </button>
           ))}
-          {newName && !!matches?.length && (
-            <button className="due-item" onClick={startNew} data-testid="new-person">
-              <span>
-                <span className="btn-label">{message(lang, 'newPerson', { name: newName }).text}</span>
-                <span className="gloss">{message(lang, 'newPerson', { name: newName }).gloss}</span>
-              </span>
-            </button>
-          )}
+          {!!matches?.length && (() => {
+            const card = newName ? message(lang, 'newPerson', { name: newName }) : message(lang, 'newPersonNoName');
+            return (
+              <button className="due-item" onClick={() => startNew()} data-testid="new-person">
+                <span><span className="btn-label">{card.text}</span><span className="gloss">{card.gloss}</span></span>
+              </button>
+            );
+          })()}
           {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
           <Btn s={ui(lang, 'noneOfThese')} onClick={() => go({ name: 'home' })} />
         </section>
       )}
 
+      {phase === 'newName' && (
+        <section className="stack" data-testid="new-name">
+          <Prompt s={personName.trim() ? message(lang, 'confirmNewName', { name: personName.trim() }) : message(lang, 'askPersonName')} />
+          {voiceAnswers && nameRound < 3 && (
+            <div className="mic-wrap">
+              <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+              <Waveform level={voice.level} active={voice.listening} />
+            </div>
+          )}
+          {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
+          <input
+            value={personName}
+            onChange={(e) => setPersonName(e.target.value)}
+            placeholder="Hold your Wispr Flow key and speak…"
+            aria-label={message(lang, 'askPersonName').gloss}
+            data-testid="person-name"
+          />
+          <Btn s={ui(lang, 'correct')} kind="primary" disabled={!personName.trim()} onClick={() => confirmName(personName.trim())} testId="person-name-ok" />
+        </section>
+      )}
+
       {phase === 'newSex' && (
         <section className="stack" data-testid="new-sex">
-          <Prompt s={askField(lang, 'sex', newName)} />
+          <Prompt s={askField(lang, 'sex', personName.trim())} />
           {voiceAnswers && (
             <div className="mic-wrap">
               <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
@@ -340,7 +398,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
           )}
           <div className="row">
             {(['male', 'female'] as const).map((s) => (
-              <Btn key={s} s={{ text: word(lang, s), gloss: word('en', s) }} onClick={() => createNew(s, { via: 'tap', source: null })} testId={`ans-${s}`} />
+              <Btn key={s} s={{ text: word(lang, s), gloss: word('en', s) }} onClick={() => createNew(personName.trim(), s, { via: 'tap', source: null })} testId={`ans-${s}`} />
             ))}
           </div>
         </section>

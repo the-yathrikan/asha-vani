@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  babyName, cleanSpokenName, indiaToday, message, parseBabySexAnswer, parseDobAnswer, word, type Beneficiary, type Sex,
+  babyName, cleanSpokenName, hasNegation, indiaToday, message, parseBabySexAnswer, parseConfirm, parseDobAnswer, parseYesNo, word,
+  type Beneficiary, type Sex,
 } from '@asha/shared';
 import { Btn, Mic, NumberPad, Prompt, Top } from '../components/ui';
 import { newBeneficiary, registerBeneficiary } from '../lib/beneficiaries';
@@ -37,19 +38,28 @@ export function NewBaby({ onDone, onBack }: { onDone(b: Beneficiary): void; onBa
     onDone(b);
   };
 
-  // Ask each step aloud and listen; a missed answer is asked once more, then it is tap/typing only.
+  // The mother's name is read back before moving on: "correct"/"yes" keeps it, a name replaces it.
+  const prompt = () =>
+    step === 'mother'
+      ? mother.trim() ? message(lang, 'confirmMotherName', { name: mother.trim() }) : message(lang, 'askMotherName')
+      : message(lang, step === 'dob' ? 'askBabyDob' : 'askBabySex');
+  const maxTries = step === 'mother' ? 3 : 2;
+
+  // Ask each step aloud and listen; a missed answer is asked again, then it is tap/typing only.
   useEffect(() => {
     if (step === 'saving') return;
     let live = true;
     (async () => {
-      await voice.say(message(lang, step === 'mother' ? 'askMotherName' : step === 'dob' ? 'askBabyDob' : 'askBabySex'));
-      if (!live || !online || tries >= 2) return;
+      await voice.say(prompt());
+      if (!live || !online || tries >= maxTries) return;
       const r = await voice.listen({ maxMs: 8000 });
       if (!live || r.error === 'aborted') return;
       setHeard(r.transcript);
       if (step === 'mother') {
-        const name = cleanSpokenName(r.transcript);
-        if (name) return void (setMother(name), next('dob'));
+        const m = mother.trim();
+        if (m && (parseConfirm(r.transcript) || parseYesNo(r.transcript) === 'yes')) return void next('dob');
+        const name = parseYesNo(r.transcript) === null && !hasNegation(r.transcript) ? cleanSpokenName(r.transcript) : '';
+        if (name) setMother(name);
       } else if (step === 'dob') {
         const d = parseDobAnswer(r.transcript, today);
         if (d) return void (setDob(d), next('sex'));
@@ -79,8 +89,8 @@ export function NewBaby({ onDone, onBack }: { onDone(b: Beneficiary): void; onBa
       )}
       {step !== 'saving' && (
         <section className="stack" data-testid={`new-baby-${step}`}>
-          <Prompt s={message(lang, step === 'mother' ? 'askMotherName' : step === 'dob' ? 'askBabyDob' : 'askBabySex')} />
-          {online && tries < 2 && (
+          <Prompt s={prompt()} />
+          {online && tries < maxTries && (
             <div className="mic-wrap">
               <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
               <Waveform level={voice.level} active={voice.listening} />

@@ -182,6 +182,11 @@ test('CBAC for someone not on her list: sound-alikes plus "New person", "नव�
   await expect.poll(() => spoken(page)).toContainEqual(expect.stringMatching(/from your list, or a new person\?$/));
   await say(page, 'नवीन');
 
+  // The name is read back before registering; "बरोबर" keeps it.
+  await expect(page.getByTestId('new-name')).toContainText('New person: Suresh Gaikwad');
+  await expect(page.getByTestId('person-name')).toHaveValue('Suresh Gaikwad');
+  await say(page, 'बरोबर');
+
   // Sex was not in the speech: asked aloud before registering.
   await expect(page.getByTestId('new-sex')).toContainText('Is Suresh Gaikwad a man or a woman?');
   await say(page, 'पुरुष');
@@ -198,6 +203,27 @@ test('CBAC for someone not on her list: sound-alikes plus "New person", "नव�
   expect(s.cbac.at(-1).beneficiaryId).toBe(added[0].id);
 });
 
+test('new person whose name was misheard: "okay" is never a name; she says the name and confirms it', async ({ page }) => {
+  await login(page);
+  await page.getByTestId('mic').click();
+  await say(page, 'Okay. Age 45, waist 90 cm, no cough or fever.');
+
+  // Either straight to registering (nobody sounds like "okay") or via the "New person" card.
+  const newName = page.getByTestId('new-name');
+  await expect(newName.or(page.getByTestId('new-person'))).toBeVisible();
+  if (await page.getByTestId('new-person').isVisible()) {
+    await expect(page.getByTestId('new-person')).toContainText('New person');
+    await page.getByTestId('new-person').click();
+  }
+  await expect(newName).toContainText("What is this person's name?");
+  await say(page, 'राजेश काळे');
+  await expect(newName).toContainText('New person: राजेश काळे');
+  await say(page, 'बरोबर');
+  await page.getByTestId('ans-male').click();
+  await expect(page.locator('.top .badge')).toHaveText('राजेश काळे');
+  await expect(page.locator('[data-testid^="question-"]')).toBeVisible();
+});
+
 test('newborn tile: "New baby" by voice asks mother\'s name, birth date and sex, then the visit continues', async ({ page }) => {
   await login(page);
   await page.getByTestId('tile-newborn').click();
@@ -205,8 +231,13 @@ test('newborn tile: "New baby" by voice asks mother\'s name, birth date and sex,
   await expect(page.getByTestId('pick-new')).toContainText('New baby');
   await say(page, 'नवीन');
 
-  await expect(page.getByTestId('new-baby-mother')).toBeVisible();
-  await say(page, 'आईचे नाव सुनीता जाधव');
+  await expect(page.getByTestId('new-baby-mother')).toContainText("What is the mother's name?");
+  // Misheard first: she says the name again, then confirms the read-back.
+  await say(page, 'आईचे नाव सुनिता');
+  await expect(page.getByTestId('new-baby-mother')).toContainText("Mother's name: सुनिता");
+  await say(page, 'सुनीता जाधव');
+  await expect(page.getByTestId('new-baby-mother')).toContainText("Mother's name: सुनीता जाधव");
+  await say(page, 'बरोबर');
   await expect(page.getByTestId('new-baby-dob')).toBeVisible();
   await say(page, '३ दिवसांपूर्वी');
   await expect(page.getByTestId('new-baby-sex')).toBeVisible();

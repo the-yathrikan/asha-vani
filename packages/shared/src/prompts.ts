@@ -96,6 +96,14 @@ const MSG = {
     en: 'Is this {name} from your list, or a new person?',
   },
   newPerson: { mr: 'नवीन व्यक्ती: {name}', hi: 'नया व्यक्ति: {name}', ml: 'പുതിയ ആൾ: {name}', en: 'New person: {name}' },
+  newPersonNoName: { mr: 'नवीन व्यक्ती', hi: 'नया व्यक्ति', ml: 'പുതിയ ആൾ', en: 'New person' },
+  confirmNewName: {
+    mr: 'नवीन व्यक्ती: {name}. नाव बरोबर असल्यास "बरोबर" म्हणा, नाहीतर नाव पुन्हा सांगा.',
+    hi: 'नया व्यक्ति: {name}। नाम सही है तो "सही" बोलिए, वरना नाम फिर से बताइए।',
+    ml: 'പുതിയ ആൾ: {name}. പേര് ശരിയാണെങ്കിൽ "ശരി" എന്ന് പറയൂ, അല്ലെങ്കിൽ പേര് വീണ്ടും പറയൂ.',
+    en: 'New person: {name}. Say "correct" if the name is right, or say the name again.',
+  },
+  askPersonName: { mr: 'या व्यक्तीचे नाव काय आहे?', hi: 'इस व्यक्ति का नाम क्या है?', ml: 'ഈ ആളുടെ പേര് എന്താണ്?', en: "What is this person's name?" },
   newBaby: { mr: 'नवीन बाळ', hi: 'नया बच्चा', ml: 'പുതിയ കുഞ്ഞ്', en: 'New baby' },
   chooseBabyOrNew: {
     mr: 'बाळ निवडा, किंवा "नवीन" म्हणा.',
@@ -104,6 +112,12 @@ const MSG = {
     en: 'Choose the baby, or say "new".',
   },
   askMotherName: { mr: 'आईचे नाव काय आहे?', hi: 'माँ का नाम क्या है?', ml: 'അമ്മയുടെ പേര് എന്താണ്?', en: "What is the mother's name?" },
+  confirmMotherName: {
+    mr: 'आईचे नाव: {name}. बरोबर असल्यास "बरोबर" म्हणा, नाहीतर नाव पुन्हा सांगा.',
+    hi: 'माँ का नाम: {name}। सही है तो "सही" बोलिए, वरना नाम फिर से बताइए।',
+    ml: 'അമ്മയുടെ പേര്: {name}. ശരിയാണെങ്കിൽ "ശരി" എന്ന് പറയൂ, അല്ലെങ്കിൽ പേര് വീണ്ടും പറയൂ.',
+    en: 'Mother\'s name: {name}. Say "correct" if it is right, or say the name again.',
+  },
   askBabyDob: {
     mr: 'बाळाचा जन्म कधी झाला? उदा. "आज", "काल", "३ दिवसांपूर्वी".',
     hi: 'बच्चे का जन्म कब हुआ? जैसे "आज", "कल", "3 दिन पहले"।',

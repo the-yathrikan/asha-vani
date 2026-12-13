@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  babyName, cleanSpokenName, CreateBeneficiaryRequestSchema, dobFromAge, isNewPersonAnswer, message, parseBabySexAnswer, parseDobAnswer, word,
+  babyName, cleanSpokenName, nameAfterNew, CreateBeneficiaryRequestSchema, dobFromAge, isNewPersonAnswer, message, parseBabySexAnswer, parseDobAnswer, word,
 } from '../src';
 
 const TODAY = '2026-12-13';
@@ -72,6 +72,16 @@ describe('new person records', () => {
     expect(cleanSpokenName('അമ്മയുടെ പേര് ലത')).toBe('ലത');
     expect(cleanSpokenName('a b c d e')).toBe('a b c d');
     expect(babyName(' Lata Shinde ')).toBe('Baby of Lata Shinde');
+  });
+
+  it('takes the name said together with "new"', () => {
+    expect(nameAfterNew('नवीन, राजेश काळे')).toBe('राजेश काळे');
+    expect(nameAfterNew('new person Rajesh Kale.')).toBe('Rajesh Kale');
+    expect(nameAfterNew('नया व्यक्ति, नाम सुरेश है')).toBe('सुरेश');
+    expect(nameAfterNew('പുതിയ ആൾ, രാജേഷ്')).toBe('രാജേഷ്');
+    expect(nameAfterNew('नवीन')).toBe('');
+    expect(nameAfterNew('new, Newton Pawar')).toBe('Newton Pawar');
+    expect(message('hi', 'confirmNewName', { name: 'राजेश' }).text).toContain('राजेश');
   });
 
   it('validates the create request and has prompts in every language', () => {

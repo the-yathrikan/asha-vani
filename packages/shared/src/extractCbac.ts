@@ -1,7 +1,7 @@
 import type { DetectedLang } from './schemas/common';
 import type { CbacField, CbacFields, CbacLlmOutput, Mention, Symptom } from './schemas/cbac';
 import { emptyCbacFields } from './cbac';
-import { clauses, containsStem, hasNegation, toAsciiDigits } from './text';
+import { clauses, containsStem, hasNegation, normalizeText, toAsciiDigits } from './text';
 
 /**
  * Rule-based CBAC extraction. Used for the live chips on the client, offline
@@ -61,8 +61,25 @@ function isFieldClause(clause: string): boolean {
   );
 }
 
+/** Words people open with before the name ("ok, Ramesh…", "ഓക്കെ…", "हां ठीक है…"); never a name by themselves. */
+const OPENERS = new Set([
+  'ok', 'okay', 'okk', 'okey', 'hello', 'hi', 'so', 'um', 'uh', 'hmm', 'yes', 'now', 'start',
+  'ओके', 'ओक', 'हॅलो', 'हेलो', 'हलो', 'नमस्ते', 'नमस्कार', 'हां', 'हा', 'हो', 'ठीक', 'है', 'बरं', 'बर', 'चला', 'अच्छा', 'अब', 'आता',
+  'ഓക്കെ', 'ഓകെ', 'ഒക്കെ', 'ഹലോ', 'നമസ്കാരം', 'ശരി', 'അതെ', 'ഇനി',
+]);
+
+/** The first clause with its leading opener words removed; clauses that are only openers are skipped. */
+function nameClause(cls: readonly string[]): string | undefined {
+  for (const c of cls) {
+    const words = c.split(/\s+/);
+    const start = words.findIndex((w) => !OPENERS.has(normalizeText(w)));
+    if (start >= 0) return words.slice(start).join(' ');
+  }
+  return undefined;
+}
+
 function detectName(cls: readonly string[]): CbacLlmOutput['name'] {
-  const first = cls[0];
+  const first = nameClause(cls);
   if (first !== undefined) {
     const words = first.split(/\s+/);
     if (words.length <= 3 && !isFieldClause(first)) return { value: first, sourceText: first, confidence: 0.8 };

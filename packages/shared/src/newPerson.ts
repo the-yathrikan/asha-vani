@@ -104,6 +104,22 @@ export function cleanSpokenName(text: string): string {
     .join(' ');
 }
 
+/** Whole words only, so names that merely start like "new" ("नवाब", "Newton") are kept. */
+const NOT_NAME_WORDS = new Set([
+  'new', 'person', 'one', 'नवीन', 'नवा', 'नवी', 'नवे', 'नया', 'नयी', 'नई', 'नए', 'പുതിയ', 'പുതിയത്', 'പുതിയൊരു',
+  'व्यक्ती', 'व्यक्ति', 'माणूस', 'आदमी', 'ആൾ', 'ആള്', 'ആളാണ്',
+]);
+
+/** "नवीन, राजेश काळे" / "new person Rajesh Kale" → "राजेश काळे" / "Rajesh Kale"; "" when only "new" was said. */
+export function nameAfterNew(text: string): string {
+  const rest = text
+    .replace(/[.,!?।"“”]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !NOT_NAME_WORDS.has(normalizeText(w)))
+    .join(' ');
+  return cleanSpokenName(rest);
+}
+
 /** Register name for a newborn not yet named: "Baby of <mother>", as in the HMIS registers. */
 export function babyName(mother: string): string {
   return `Baby of ${mother.trim()}`;

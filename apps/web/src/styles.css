@@ -217,3 +217,12 @@ input, textarea { font: inherit; font-size: 20px; border: 1.5px solid var(--line
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Explain view: how each value was decided */
+.explain-toggle { font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+.explain-toggle[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); }
+.explain { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+.explain-low { color: var(--due); font-weight: 600; }
+.explain-score { list-style: none; margin: 10px 0 0; padding: 0; }
+.explain-score li { display: flex; justify-content: space-between; gap: 12px; }
+.explain-score .explain-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); color: var(--fg); font-weight: 600; }

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ageInYears, answerKindFor, applyCbacAnswer, askField, hasNegation, nameAfterNew, CBAC_FIELDS, cbacScore, confirmValuePrompt, dobFromAge, FIELD_LABELS, formatValue, indiaToday,
+  ageInYears, answerKindFor, applyCbacAnswer, askField, hasNegation, nameAfterNew, CBAC_FIELDS, CBAC_REFER_THRESHOLD, cbacScore, cbacScoreLines, cbacTrace, confirmValuePrompt, dobFromAge, FIELD_LABELS, formatValue, indiaToday,
   isNewPersonAnswer, mergeCorrection, message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer,
-  parseTobaccoAnswer, parseYesNo, rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, valuesOf, withEdits, word,
-  type Beneficiary, type CbacAnswer, type CbacDraft, type CbacFields, type CbacQuestion, type ExtractCbacResponse, type MatchResponse,
+  parseTobaccoAnswer, parseYesNo, rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, TRACE_RULE_LABELS, valuesOf, withEdits, word,
+  type Beneficiary, type CbacAnswer, type CbacDraft, type CbacField, type CbacFields, type CbacQuestion, type ExtractCbacResponse, type MatchResponse,
   type Sex, type Spoken, type Symptom,
 } from '@asha/shared';
 import { Btn, Mic, NumberPad, Prompt, Top } from '../components/ui';
@@ -17,8 +17,19 @@ import { pendingSummary } from '../lib/store/outbox';
 import { useVoice } from '../lib/voice';
 import { useApp } from '../state';
 import { RiskGauge, Waveform } from '../components/viz';
+import { ExplainLines, ExplainToggle } from '../components/explain';
 
 type Phase = 'pickName' | 'newName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
+
+/** "Explain" view: the check that decided a field, and the extractor's confidence (null = her own answer, nothing extracted). */
+type Why = { rule: string; confidence: number | null };
+const RULE_FOR_QUESTION = { conflict: 'contradiction resolved', outOfRange: 're-asked: out of range', confirmValue: 're-asked: low confidence' } as const;
+const askedRule = (via: 'voice' | 'tap') => (via === 'tap' ? 'asked: tapped' : 'asked: answered by voice');
+
+function initialWhy(ext: ExtractCbacResponse): Partial<Record<CbacField, Why>> {
+  const trace = ext.trace ?? cbacTrace(ext.fields, ext.conflicts, ext.outOfRange, 'rules');
+  return Object.fromEntries(trace.map((e) => [e.field, { rule: TRACE_RULE_LABELS[e.rule], confidence: e.confidence }]));
+}
 
 function questionPrompt(lang: Parameters<typeof message>[0], q: CbacQuestion, name: string | null): Spoken {
   switch (q.kind) {
@@ -84,6 +95,11 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
   const [nameRound, setNameRound] = useState(0);
   /** Set once she says this is someone not on her list; they are registered just before the form. */
   const isNew = useRef(false);
+  const [explain, setExplain] = useState(false);
+  const [why, setWhy] = useState(() => initialWhy(props.ext));
+  /** Records why a field changed; confidence kept from the extraction unless given. */
+  const explainAs = (field: CbacField, rule: string, confidence?: number | null) =>
+    setWhy((w) => ({ ...w, [field]: { rule, confidence: confidence === undefined ? (w[field]?.confidence ?? null) : confidence } }));
 
   const q = phase === 'ask' ? nextCbacQuestion(draft) : null;
   const qKey = q ? `${q.kind}:${q.field}:${q.kind === 'outOfRange' ? q.heardValue : ''}` : phase;
@@ -129,6 +145,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
   const pick = (b: Beneficiary) => {
     voice.cancel();
     setBeneficiary(b);
+    if (draft.fields.sex.value === null) explainAs('sex', 'from her list', 1);
     setDraft((d) => (d.fields.sex.value === null ? { ...d, fields: { ...d.fields, sex: { value: b.sex, sourceText: null, confidence: 1, edits: [] } } } : d));
     setPhase('ask');
   };
@@ -179,6 +196,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     setHeard('');
     isNew.current = true;
     setBeneficiary(newBeneficiary({ name: n, sex, dob: indiaToday() }));
+    if (answered) explainAs('sex', askedRule(answered.via), null);
     if (answered) setDraft((d) => applyCbacAnswer(d, { kind: 'missing', field: 'sex' }, { kind: 'value', value: sex }, answered.via, now(), answered.source));
     setPhase('ask');
   };
@@ -205,6 +223,8 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
   const answer = (question: CbacQuestion, a: CbacAnswer, via: 'voice' | 'tap', source: string | null) => {
     voice.cancel();
     setHeard('');
+    if (question.kind === 'missing') explainAs(question.field, askedRule(via), null);
+    else explainAs(question.field, RULE_FOR_QUESTION[question.kind]);
     setDraft((d) => applyCbacAnswer(d, question, a, via, now(), source));
   };
 
@@ -266,6 +286,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
       const { ext } = await extractCbac({ transcript: text, lang, mode: 'correction', currentForm, beneficiary: isNew.current ? undefined : beneficiary });
       const onlyChanged = { ...currentForm };
       for (const f of CBAC_FIELDS) onlyChanged[f] = ext.changed.includes(f) ? (ext.fields[f] as never) : ({ value: null, sourceText: null, confidence: 0 } as never);
+      for (const f of ext.changed) explainAs(f, 'corrected by voice', ext.fields[f].confidence);
       setDraft((d) => {
         const merged = mergeCorrection(d.fields, onlyChanged, now());
         return { fields: merged.fields, conflicts: [...d.conflicts, ...ext.conflicts], outOfRange: [...d.outOfRange.filter((o) => !ext.changed.includes(o.field)), ...ext.outOfRange] };
@@ -340,7 +361,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
 
   return (
     <main className="screen">
-      <Top title={ui(lang, 'cbac')} right={beneficiary && <span className="badge">{beneficiary.name}</span>} />
+      <Top title={ui(lang, 'cbac')} right={<>{beneficiary && <span className="badge">{beneficiary.name}</span>}<ExplainToggle on={explain} onToggle={() => setExplain((x) => !x)} /></>} />
 
       {phase === 'pickName' && (
         <section className="stack">
@@ -407,6 +428,10 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
       {phase === 'ask' && q && (
         <section className="stack" data-testid={`question-${q.kind}-${q.field}`}>
           <Prompt s={questionPrompt(lang, q, name)} />
+          {explain && (
+            <ExplainLines heard={draft.fields[q.field].sourceText} confidence={why[q.field]?.confidence ?? null}
+              rule={why[q.field]?.rule ?? 'asked: not in her speech'} testId={`explain-${q.field}`} />
+          )}
           {voiceAnswers && (misses.current.get(qKey) ?? 0) < 2 && (
             <div className="mic-wrap">
               <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
@@ -426,7 +451,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
               onClick={() => setSymptomPick((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))} />
           ))}
           <Btn s={ui(lang, 'done')} kind="primary" disabled={symptomPick.length === 0}
-            onClick={() => { setDraft((d) => applyCbacAnswer(d, { kind: 'missing', field: 'symptoms' }, { kind: 'value', value: symptomPick }, 'tap', now())); setPhase('ask'); }} />
+            onClick={() => { explainAs('symptoms', askedRule('tap'), null); setDraft((d) => applyCbacAnswer(d, { kind: 'missing', field: 'symptoms' }, { kind: 'value', value: symptomPick }, 'tap', now())); setPhase('ask'); }} />
         </section>
       )}
 
@@ -443,11 +468,28 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
               <div className="score" data-testid="score">{score.total}</div>
               <RiskGauge lang={lang} total={score.total} refer={score.refer} />
             </div>
+            {explain && (
+              <ul className="explain explain-score" data-testid="explain-score">
+                {cbacScoreLines(valuesOf(draft.fields)).map((l) => (
+                  <li key={l.field}><span>{l.label}</span><span>{l.points === null ? 'not known' : `+${l.points}`}</span></li>
+                ))}
+                <li className="explain-total">
+                  <span>Total {score.total} vs threshold {CBAC_REFER_THRESHOLD}</span>
+                  <span>{score.refer ? `refer (over ${CBAC_REFER_THRESHOLD})` : 'no referral'}</span>
+                </li>
+              </ul>
+            )}
             <dl className="fields">
               {CBAC_FIELDS.map((f) => (
                 <div key={f} style={{ display: 'contents' }}>
                   <dt>{FIELD_LABELS[f][lang]}<span className="gloss">{FIELD_LABELS[f].en}</span></dt>
-                  <dd data-testid={`val-${f}`}>{formatValue(lang, f, draft.fields[f].value)}</dd>
+                  <dd>
+                    <span data-testid={`val-${f}`}>{formatValue(lang, f, draft.fields[f].value)}</span>
+                    {explain && (
+                      <ExplainLines heard={draft.fields[f].sourceText} confidence={why[f]?.confidence ?? null}
+                        rule={why[f]?.rule ?? 'asked: not in her speech'} testId={`explain-${f}`} />
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>

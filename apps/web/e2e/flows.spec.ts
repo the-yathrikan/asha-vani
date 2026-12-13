@@ -68,6 +68,50 @@ test('CBAC by voice: live chips, name match, forced re-ask, correction, submit',
   expect(said.some((g) => g.startsWith('Ramesh Patil. Age: 48 years.') && g.includes('Score 7. Refer for NCD screening'))).toBe(true);
 });
 
+test('Explain: heard / confidence / rule under each field, the score line by line, and newborn signs', async ({ page }) => {
+  await login(page);
+  await page.getByTestId('mic').click();
+  await say(page, RAMESH);
+  await page.getByTestId(`match-${RAMESH_ID}`).click();
+  await say(page, 'नाही');
+  await expect(page.getByTestId('question-missing-exercise150')).toBeVisible();
+
+  // Off by default; on, the question being asked shows why.
+  await expect(page.getByTestId('explain-exercise150')).toHaveCount(0);
+  await page.getByTestId('explain-toggle').click();
+  await expect(page.getByTestId('explain-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('explain-exercise150')).toContainText('rule: asked: not in her speech');
+  await say(page, 'नाही');
+
+  await expect(page.getByTestId('score')).toHaveText('7');
+  const lines = page.getByTestId('explain-score');
+  for (const l of ['Age 40–49+1', 'Tobacco daily+2', 'No daily alcohol+0', 'Waist 92 cm (male: 91–100 cm)+1', 'Exercise under 150 min/week+1', 'Family history+2'])
+    await expect(lines).toContainText(l);
+  await expect(lines).toContainText('Total 7 vs threshold 4refer (over 4)');
+  await expect(page.getByTestId('explain-age')).toContainText('rule: range ok');
+  await expect(page.getByTestId('explain-age')).toContainText(/confidence: \d\.\d\d/);
+  await expect(page.getByTestId('explain-tobacco')).toContainText('rule: phrase-list match');
+  await expect(page.getByTestId('explain-sex')).toContainText('rule: from her list');
+  await expect(page.getByTestId('explain-alcoholDaily')).toContainText('heard: “नाही”');
+  await expect(page.getByTestId('explain-alcoholDaily')).toContainText('rule: asked: answered by voice');
+
+  // A spoken correction is labelled as such.
+  await say(page, 'waist is 94');
+  await expect(page.getByTestId('val-waistCm')).toHaveText('94 सेमी');
+  await expect(page.getByTestId('explain-waistCm')).toContainText('rule: corrected by voice');
+
+  // Newborn: which matcher found each sign, and how sure it was.
+  await page.goto('/?fake=1');
+  await page.getByTestId(`due-${BABY_ID}`).click();
+  await page.getByTestId('mic').click();
+  await say(page, NEWBORN_MR);
+  await expect(page.getByTestId('danger-cold')).toBeVisible();
+  await page.getByTestId('explain-toggle').click();
+  await expect(page.getByTestId('explain-cold')).toContainText('heard: “बाळाचे पाय थंड लागतात”');
+  await expect(page.getByTestId('explain-cold')).toContainText('confidence: 0.90');
+  await expect(page.getByTestId('explain-cold')).toContainText('rule: phrase-list match');
+});
+
 test('noise: low confidence asks to repeat, then tap choices after two failures', async ({ page }) => {
   await login(page);
   await page.getByTestId(`due-${RAMESH_ID}`).click();

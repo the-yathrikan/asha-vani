@@ -51,3 +51,9 @@ export const DetectedDangerSchema = z.object({
   source: z.enum(['phrase', 'llm', 'both']),
 });
 export type DetectedDanger = z.infer<typeof DetectedDangerSchema>;
+
+/** Which matcher found each danger sign, and how sure it was, for the "Explain" view. */
+export const NewbornTraceRuleSchema = z.enum(['phrase-list', 'llm', 'phrase-list+llm']);
+export type NewbornTraceRule = z.infer<typeof NewbornTraceRuleSchema>;
+export const NewbornTraceEntrySchema = z.object({ sign: DangerSignSchema, rule: NewbornTraceRuleSchema, confidence: ConfidenceSchema });
+export type NewbornTraceEntry = z.infer<typeof NewbornTraceEntrySchema>;

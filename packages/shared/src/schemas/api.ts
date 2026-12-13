@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DetectedLangSchema, IsoDateSchema, IsoDateTimeSchema, LangSchema, RoleSchema, SexSchema, UuidSchema, fieldValue } from './common';
-import { CbacFieldSchema, CbacFieldsSchema, CbacScoreSchema, ConflictSchema, OutOfRangeSchema, StoredCbacFieldsSchema } from './cbac';
-import { DangerSignSchema, DetectedDangerSchema, NewbornCheckSchema, VisitDaySchema } from './newborn';
+import { CbacFieldSchema, CbacFieldsSchema, CbacScoreSchema, CbacTraceEntrySchema, ConflictSchema, OutOfRangeSchema, StoredCbacFieldsSchema } from './cbac';
+import { DangerSignSchema, DetectedDangerSchema, NewbornCheckSchema, NewbornTraceEntrySchema, VisitDaySchema } from './newborn';
 
 export const IDEMPOTENCY_HEADER = 'idempotency-key';
 
@@ -34,6 +34,8 @@ export const ExtractCbacResponseSchema = z.object({
   changed: z.array(CbacFieldSchema),
   score: CbacScoreSchema,
   language: LanguageInfoSchema,
+  /** Which check decided each field (absent from servers older than the "Explain" view). */
+  trace: z.array(CbacTraceEntrySchema).optional(),
 });
 export type ExtractCbacResponse = z.infer<typeof ExtractCbacResponseSchema>;
 
@@ -52,6 +54,8 @@ export const ExtractNewbornResponseSchema = z.object({
   note: z.string(),
   language: LanguageInfoSchema,
   phraseListVersion: z.string(),
+  /** Which matcher found each danger sign (absent from servers older than the "Explain" view). */
+  trace: z.array(NewbornTraceEntrySchema).optional(),
 });
 export type ExtractNewbornResponse = z.infer<typeof ExtractNewbornResponseSchema>;
 

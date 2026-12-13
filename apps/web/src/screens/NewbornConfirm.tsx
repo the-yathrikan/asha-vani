@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  alertSmsVars, CHECK_LABELS, DANGER_LABELS, message, parseConfirm, parseYesNo, readBackNewborn, renderAlertSms, smsLink, word,
+  alertSmsVars, CHECK_LABELS, DANGER_LABELS, message, newbornTrace, parseConfirm, parseYesNo, readBackNewborn, renderAlertSms, smsLink,
+  TRACE_RULE_LABELS, word,
   type Beneficiary, type CreateAlertResponse, type DangerSign, type ExtractNewbornResponse, type VisitDay,
 } from '@asha/shared';
 import { Btn, Prompt, Top } from '../components/ui';
+import { ExplainLines, ExplainToggle } from '../components/explain';
 import { api, OfflineError, uploadAudio } from '../lib/api';
 import { isPendingBeneficiary } from '../lib/beneficiaries';
 import { ui } from '../lib/i18n';
@@ -21,9 +23,11 @@ export function NewbornConfirm(props: { beneficiary: Beneficiary; visitDay: Visi
   const [answers, setAnswers] = useState<Partial<Record<DangerSign, boolean>>>({});
   const [alertState, setAlertState] = useState<'idle' | 'sending' | 'sent' | 'smsOpened' | 'failed'>('idle');
   const [busy, setBusy] = useState(false);
+  const [explain, setExplain] = useState(false);
   const { ext } = props;
   const unresolved = ext.dangerSigns.filter((d) => d.needsConfirmation && answers[d.sign] === undefined);
   const activeSigns = ext.dangerSigns.filter((d) => !d.needsConfirmation || answers[d.sign] !== false).map((d) => d.sign);
+  const trace = props.ext.trace ?? newbornTrace(props.ext.dangerSigns, [], 'rules');
 
   useEffect(() => {
     let live = true;
@@ -100,7 +104,7 @@ export function NewbornConfirm(props: { beneficiary: Beneficiary; visitDay: Visi
 
   return (
     <main className="screen">
-      <Top title={ui(lang, 'newborn')} right={<span className="badge">{ui(lang, 'visitDay').text} {props.visitDay}</span>} />
+      <Top title={ui(lang, 'newborn')} right={<><span className="badge">{ui(lang, 'visitDay').text} {props.visitDay}</span><ExplainToggle on={explain} onToggle={() => setExplain((x) => !x)} /></>} />
       <div className="card"><span className="btn-label">{props.beneficiary.name}</span><span className="gloss">{props.beneficiary.householdNo}</span></div>
 
       {ext.dangerSigns.length === 0 && <div className="card ok">{message(lang, 'noDanger').text}<span className="gloss" style={{ color: 'inherit' }}>{message(lang, 'noDanger').gloss}</span></div>}
@@ -109,6 +113,13 @@ export function NewbornConfirm(props: { beneficiary: Beneficiary; visitDay: Visi
           <span className="btn-label">{DANGER_LABELS[d.sign][lang]}</span>
           <span className="gloss" style={{ color: 'inherit' }}>{DANGER_LABELS[d.sign].en}</span>
           <div className="quote">“{d.sourceText}”</div>
+          {explain && (() => {
+            const t = trace.find((e) => e.sign === d.sign);
+            const asked = d.needsConfirmation
+              ? ` · re-asked: low confidence${answers[d.sign] === undefined ? '' : ` → she said ${answers[d.sign] ? 'yes' : 'no'}`}`
+              : '';
+            return <ExplainLines heard={d.sourceText} confidence={t?.confidence ?? null} rule={`${TRACE_RULE_LABELS[t?.rule ?? 'phrase-list']}${asked}`} testId={`explain-${d.sign}`} />;
+          })()}
           {d.needsConfirmation && (
             <div className="stack" style={{ marginTop: 10 }}>
               <span>{ui(lang, 'confirmSign').text}<span className="gloss">{ui(lang, 'confirmSign').gloss}</span></span>

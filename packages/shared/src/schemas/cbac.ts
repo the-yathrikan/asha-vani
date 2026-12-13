@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DetectedLangSchema, fieldValue, SexSchema, storedField } from './common';
+import { ConfidenceSchema, DetectedLangSchema, fieldValue, SexSchema, storedField } from './common';
 
 export const TobaccoSchema = z.enum(['never', 'sometimes', 'daily']);
 export type Tobacco = z.infer<typeof TobaccoSchema>;
@@ -101,3 +101,15 @@ export const CbacScoreSchema = z.object({
   symptomReferral: z.boolean(),
 });
 export type CbacScore = z.infer<typeof CbacScoreSchema>;
+
+/** Why each field holds what it holds, for the "Explain" view. */
+export const CBAC_TRACE_RULES = ['contradiction', 'out-of-range', 'prefilled', 'low-confidence', 'range-ok', 'phrase-list', 'llm'] as const;
+export const CbacTraceRuleSchema = z.enum(CBAC_TRACE_RULES);
+export type CbacTraceRule = z.infer<typeof CbacTraceRuleSchema>;
+export const CbacTraceEntrySchema = z.object({
+  field: CbacFieldSchema,
+  rule: CbacTraceRuleSchema,
+  confidence: ConfidenceSchema,
+  sourceText: z.string().max(500).nullable(),
+});
+export type CbacTraceEntry = z.infer<typeof CbacTraceEntrySchema>;

@@ -7,6 +7,7 @@ import { NEWBORN_CHECKS } from './schemas/newborn';
 import { applyRangeChecks, cbacScore, clearConflicted, detectContradictions, emptyCbacFields, lowConfidenceFields, missingFields, valuesOf } from './cbac';
 import { DANGER_PHRASES_VERSION, matchDangerPhrases, mentionedChecks, mergeDangerSigns, unmentionedChecks } from './danger';
 import { resolveLanguage } from './language';
+import { cbacTrace, newbornTrace, type ExtractEngine } from './explain';
 
 export interface CbacAssembleInput {
   transcript: string;
@@ -14,6 +15,8 @@ export interface CbacAssembleInput {
   mode: 'initial' | 'correction';
   currentForm?: CbacFields;
   sex?: Sex;
+  /** Who produced `out`; decides "LLM match" vs "phrase-list match" in the trace. */
+  engine?: ExtractEngine;
 }
 
 /**
@@ -35,7 +38,8 @@ export function assembleCbacExtraction(out: CbacLlmOutput, input: CbacAssembleIn
       }
     }
   }
-  if (input.sex && fields.sex.value === null) fields = { ...fields, sex: { value: input.sex, sourceText: null, confidence: 1 } };
+  const prefilled = !!input.sex && fields.sex.value === null;
+  if (prefilled) fields = { ...fields, sex: { value: input.sex!, sourceText: null, confidence: 1 } };
   const conflicts = detectContradictions(out.mentions).filter((c) => !correction || changed.includes(c.field));
   const ranged = applyRangeChecks(clearConflicted(fields, conflicts));
   return {
@@ -47,12 +51,13 @@ export function assembleCbacExtraction(out: CbacLlmOutput, input: CbacAssembleIn
     lowConfidence: lowConfidenceFields(ranged.fields),
     changed,
     score: cbacScore(valuesOf(ranged.fields)),
+    trace: cbacTrace(fields, conflicts, ranged.outOfRange, input.engine ?? 'rules', prefilled ? ['sex'] : []),
     language: resolveLanguage(input.transcript, input.lang, out.language),
   };
 }
 
 /** The reviewed phrase list always runs, whatever the LLM said; nothing either finds is dropped. */
-export function assembleNewbornExtraction(out: NewbornLlmOutput, input: { transcript: string; lang: Lang }): ExtractNewbornResponse {
+export function assembleNewbornExtraction(out: NewbornLlmOutput, input: { transcript: string; lang: Lang; engine?: ExtractEngine }): ExtractNewbornResponse {
   const dangerSigns = mergeDangerSigns(matchDangerPhrases(input.transcript), out.dangerSigns);
   const fromText = mentionedChecks(input.transcript, dangerSigns.map((d) => d.sign));
   const mentioned = NEWBORN_CHECKS.filter((c) => fromText.includes(c) || out.mentionedChecks.includes(c));
@@ -63,5 +68,6 @@ export function assembleNewbornExtraction(out: NewbornLlmOutput, input: { transc
     note: out.note.trim() || input.transcript,
     language: resolveLanguage(input.transcript, input.lang, out.language),
     phraseListVersion: DANGER_PHRASES_VERSION,
+    trace: newbornTrace(dangerSigns, out.dangerSigns, input.engine ?? 'rules'),
   };
 }

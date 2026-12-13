@@ -112,6 +112,45 @@ test('Explain: heard / confidence / rule under each field, the score line by lin
   await expect(page.getByTestId('explain-cold')).toContainText('rule: phrase-list match');
 });
 
+test('correction: saying just "दुरुस्ती" asks what to change; a correction that changes nothing says so', async ({ page }) => {
+  await login(page);
+  await page.getByTestId('mic').click();
+  await say(page, RAMESH);
+  await page.getByTestId(`match-${RAMESH_ID}`).click();
+  await say(page, 'नाही');
+  await expect(page.getByTestId('question-missing-exercise150')).toBeVisible();
+  await say(page, 'नाही');
+  await expect(page.getByTestId('val-waistCm')).toHaveText('92 सेमी');
+
+  await say(page, 'दुरुस्ती');
+  await expect(page.getByTestId('what-to-change')).toContainText('What should I change?');
+  await say(page, 'hello there');
+  await expect(page.getByTestId('what-to-change')).toContainText('I did not hear a change.');
+  await say(page, 'waist is 94');
+  await expect(page.getByTestId('val-waistCm')).toHaveText('94 सेमी');
+  await expect(page.getByTestId('what-to-change')).toHaveCount(0);
+
+  // The button asks the same question aloud, with the mic showing.
+  await page.getByTestId('speak-correction').click();
+  await expect(page.getByTestId('what-to-change')).toContainText('What should I change?');
+  await expect(page.getByTestId('what-to-change').getByTestId('waveform')).toBeVisible();
+  await say(page, 'बरोबर');
+  await expect(page.getByTestId('flash')).toContainText('Submitted');
+});
+
+test('yes/no questions take natural answers: the verb said back ("पितात") is a yes', async ({ page }) => {
+  await login(page);
+  await page.getByTestId('mic').click();
+  await say(page, RAMESH);
+  await page.getByTestId(`match-${RAMESH_ID}`).click();
+  await expect(page.getByTestId('question-missing-alcoholDaily')).toContainText('Ramesh रोज दारू पितात का?');
+  await say(page, 'पितात');
+  await expect(page.getByTestId('question-missing-exercise150')).toBeVisible();
+  await say(page, 'नाही');
+  // 7 as in the main flow, +1 for daily alcohol.
+  await expect(page.getByTestId('score')).toHaveText('8');
+});
+
 test('noise: low confidence asks to repeat, then tap choices after two failures', async ({ page }) => {
   await login(page);
   await page.getByTestId(`due-${RAMESH_ID}`).click();

@@ -102,3 +102,13 @@ describe('heardFields', () => {
     expect(heardFields(RAMESH).sort()).toEqual(['age', 'familyHistory', 'symptoms', 'tobacco', 'waistCm']);
   });
 });
+
+describe('isCorrectionRequest', () => {
+  it('a bare "correction" / "no" asks what to change; a real correction or anything else does not', async () => {
+    const { isCorrectionRequest } = await import('../src');
+    for (const t of ['തിരുത്തൽ', 'തിരുത്തണം', 'दुरुस्ती', 'बदल करायचा आहे', 'सुधार', 'correction', 'something is wrong', 'नाही', 'ഇല്ല'])
+      expect(isCorrectionRequest(t), t).toBe(true);
+    for (const t of ['waist is 94', 'कंबर ९४', 'no, he does not smoke', 'ശരി', 'hello'])
+      expect(isCorrectionRequest(t), t).toBe(false);
+  });
+});

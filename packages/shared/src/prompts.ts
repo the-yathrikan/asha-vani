@@ -72,6 +72,18 @@ const MSG = {
     ml: 'സമർപ്പിക്കാൻ "ശരി" എന്ന് പറയൂ, അല്ലെങ്കിൽ തിരുത്തൽ പറയൂ.',
     en: 'Say "correct" to submit, or say the correction.',
   },
+  whatToChange: {
+    mr: 'काय बदलायचे? कोणती माहिती आणि बरोबर उत्तर सांगा, उदा. "कंबर 94".',
+    hi: 'क्या बदलना है? कौन सी जानकारी और सही जवाब बताइए, जैसे "कमर 94"।',
+    ml: 'എന്താണ് മാറ്റേണ്ടത്? ഏത് വിവരം, ശരിയായ ഉത്തരം എന്നിവ പറയൂ, ഉദാ. "അരവണ്ണം 94".',
+    en: 'What should I change? Say the field and the right value, for example "waist 94".',
+  },
+  noChangeHeard: {
+    mr: 'बदल ऐकू आला नाही. कोणती माहिती आणि बरोबर उत्तर सांगा, उदा. "कंबर 94".',
+    hi: 'कोई बदलाव सुनाई नहीं दिया। कौन सी जानकारी और सही जवाब बताइए, जैसे "कमर 94"।',
+    ml: 'മാറ്റമൊന്നും കേട്ടില്ല. ഏത് വിവരം, ശരിയായ ഉത്തരം എന്നിവ പറയൂ, ഉദാ. "അരവണ്ണം 94".',
+    en: 'I did not hear a change. Say the field and the right value, for example "waist 94".',
+  },
   submitted: { mr: 'सबमिट झाले', hi: 'जमा हो गया', ml: 'സമർപ്പിച്ചു', en: 'Submitted' },
   savedOffline: { mr: 'फोनवर जतन केले', hi: 'फ़ोन पर सेव किया', ml: 'ഫോണിൽ സേവ് ചെയ്തു', en: 'Saved on phone' },
   anmAlerted: { mr: 'ANM ला कळवले', hi: 'ANM को सूचित किया', ml: 'ANM-നെ അറിയിച്ചു', en: 'ANM alerted' },

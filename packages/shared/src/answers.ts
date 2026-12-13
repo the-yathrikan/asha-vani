@@ -2,7 +2,10 @@ import type { Sex } from './schemas/common';
 import type { Tobacco } from './schemas/cbac';
 import { containsPhrase, containsStem, hasNegation, normalizeText, toAsciiDigits, tokens } from './text';
 
-const YES = new Set(['yes', 'yeah', 'yep', 'haan', 'han', 'ho', 'hoy', 'हो', 'होय', 'हां', 'जी', 'അതെ', 'ഉണ്ട്', 'ഉവ്വ്', 'ആണ്', 'ശരി']);
+const YES = new Set([
+  'yes', 'yeah', 'yep', 'sure', 'definitely', 'haan', 'han', 'ho', 'hoy', 'हो', 'होय', 'हां', 'हाँ', 'जी', 'जरूर', 'ज़रूर', 'बिल्कुल', 'नक्की', 'नक्कीच',
+  'അതെ', 'ഉണ്ട്', 'ഉവ്വ്', 'ആണ്', 'ശരി', 'തീർച്ചയായും',
+]);
 const NO = new Set(['no', 'nope', 'nahi', 'nai', 'नाही', 'नाय', 'नको', 'नहीं', 'नही', 'ना', 'ഇല്ല', 'അല്ല', 'വേണ്ട']);
 
 /** "हो" / "नाही" / "हाँ" / "ഇല്ല"… → yes / no; null when unclear or both. */
@@ -12,6 +15,33 @@ export function parseYesNo(text: string): 'yes' | 'no' | null {
   const no = ts.some((t) => NO.has(t) || t.endsWith('ില്ല'));
   if (yes === no) return null;
   return yes ? 'yes' : 'no';
+}
+
+/** How many leading characters two words share. */
+function commonStart(a: string, b: string): number {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
+}
+
+/**
+ * A yes/no answer as people give it: "ഉണ്ട്" / "नाही", a negated verb ("കഴിക്കില്ല", "पीत नाही") = no,
+ * or the question's own word said back ("…കഴിക്കുമോ?" → "കഴിക്കും", "…पितात का?" → "पितात") = yes.
+ * `exclude` (her name, the person's name) never counts as an echo.
+ */
+export function parseYesNoAnswer(text: string, question: string, exclude: readonly string[] = []): 'yes' | 'no' | null {
+  const yn = parseYesNo(text);
+  if (yn) return yn;
+  const ts = tokens(text);
+  if (ts.some((t) => YES.has(t))) return null; // said both: ask again
+  if (hasNegation(text)) return 'no';
+  const skip = new Set(exclude.flatMap((e) => tokens(e)));
+  const qs = tokens(question).filter((w) => w.length >= 3 && !skip.has(w));
+  const echoes = ts.some((t) => t.length >= 3 && !skip.has(t) && qs.some((w) => {
+    const n = commonStart(t, w);
+    return n >= 3 && n >= 0.6 * Math.min(t.length, w.length);
+  }));
+  return echoes ? 'yes' : null;
 }
 
 const CONFIRM = ['बरोबर', 'बरोबर आहे', 'सही', 'सही है', 'ठीक है', 'ശരി', 'ശരിയാണ്', 'correct', 'right', 'ok', 'okay', 'submit'];

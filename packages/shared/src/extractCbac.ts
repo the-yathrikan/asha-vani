@@ -2,6 +2,7 @@ import type { DetectedLang } from './schemas/common';
 import type { CbacField, CbacFields, CbacLlmOutput, Mention, Symptom } from './schemas/cbac';
 import { emptyCbacFields } from './cbac';
 import { clauses, containsStem, hasNegation, normalizeText, toAsciiDigits } from './text';
+import { parseYesNo } from './answers';
 
 /**
  * Rule-based CBAC extraction. Used for the live chips on the client, offline
@@ -157,3 +158,11 @@ export function heardFields(transcript: string): CbacField[] {
   return [...heard];
 }
 
+
+const CHANGE_WORDS = ['correction', 'change', 'wrong', 'mistake', 'दुरुस्ती', 'दुरुस्त', 'बदल', 'चूक', 'सुधार', 'गलत', 'തിരുത്ത', 'മാറ്റ', 'തെറ്റ'];
+
+/** "തിരുത്തൽ", "दुरुस्ती", "change it", a bare "no": she wants to correct something but has not said what yet. */
+export function isCorrectionRequest(text: string): boolean {
+  if (heardFields(text).length > 0) return false;
+  return CHANGE_WORDS.some((w) => containsStem(text, w)) || parseYesNo(text) === 'no';
+}

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ageInYears, answerKindFor, applyCbacAnswer, askField, hasNegation, nameAfterNew, CBAC_FIELDS, CBAC_REFER_THRESHOLD, cbacScore, cbacScoreLines, cbacTrace, confirmValuePrompt, dobFromAge, FIELD_LABELS, formatValue, indiaToday,
-  isNewPersonAnswer, mergeCorrection, message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer,
-  parseTobaccoAnswer, parseYesNo, rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, TRACE_RULE_LABELS, valuesOf, withEdits, word,
+  isCorrectionRequest, isNewPersonAnswer, mergeCorrection, message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer,
+  parseTobaccoAnswer, parseYesNo, parseYesNoAnswer, rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, TRACE_RULE_LABELS, valuesOf, withEdits, word,
   type Beneficiary, type CbacAnswer, type CbacDraft, type CbacField, type CbacFields, type CbacQuestion, type ExtractCbacResponse, type MatchResponse,
   type Sex, type Spoken, type Symptom,
 } from '@asha/shared';
@@ -19,7 +19,7 @@ import { useApp } from '../state';
 import { RiskGauge, Waveform } from '../components/viz';
 import { ExplainLines, ExplainToggle } from '../components/explain';
 
-type Phase = 'pickName' | 'newName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
+type Phase = 'pickName' | 'newName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'whatToChange' | 'correcting' | 'submitting';
 
 /** "Explain" view: the check that decided a field, and the extractor's confidence (null = her own answer, nothing extracted). */
 type Why = { rule: string; confidence: number | null };
@@ -45,10 +45,11 @@ function questionPrompt(lang: Parameters<typeof message>[0], q: CbacQuestion, na
 }
 
 /** Maps a spoken answer to the question's answer type; null = not understood. */
-function parseAnswer(q: CbacQuestion, text: string): CbacAnswer | 'symptomsYes' | null {
+/** `asked`: the question as spoken (her language + English gloss), so "…കഴിക്കുമോ?" → "കഴിക്കും" counts as yes; `names` never count. */
+function parseAnswer(q: CbacQuestion, text: string, asked = '', names: string[] = []): CbacAnswer | 'symptomsYes' | null {
   const kind = answerKindFor(q);
   if (kind === 'yesno') {
-    const yn = parseYesNo(text);
+    const yn = parseYesNoAnswer(text, asked, names);
     return yn ? { kind: yn } : null;
   }
   if (kind === 'tobacco') {
@@ -64,7 +65,7 @@ function parseAnswer(q: CbacQuestion, text: string): CbacAnswer | 'symptomsYes' 
     return s ? { kind: 'value', value: s } : null;
   }
   if (kind === 'symptoms') {
-    const yn = parseYesNo(text);
+    const yn = parseYesNoAnswer(text, asked, names);
     return yn === 'no' ? { kind: 'no' } : yn === 'yes' ? 'symptomsYes' : null;
   }
   if (q.kind !== 'conflict') return null;
@@ -243,7 +244,8 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
       const r = await voice.listen({ maxMs: 8000 });
       if (!live || r.error === 'aborted') return;
       setHeard(r.transcript);
-      const a = parseAnswer(q, r.transcript);
+      const asked = questionPrompt(lang, q, name);
+      const a = parseAnswer(q, r.transcript, `${asked.text} ${asked.gloss}`, [name ?? '', beneficiary?.name ?? '']);
       if (a === 'symptomsYes') return setPhase('symptoms');
       if (a) return answer(q, a, 'voice', r.transcript);
       misses.current.set(qKey, tries + 1);
@@ -268,6 +270,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
       if (!live || r.error === 'aborted' || !r.transcript.trim()) return;
       setHeard(r.transcript);
       if (parseConfirm(r.transcript)) void submit();
+      else if (isCorrectionRequest(r.transcript)) askChange('whatToChange');
       else void correct(r.transcript);
     })();
     return () => {
@@ -277,6 +280,36 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  // --- "തിരുത്തൽ" alone, the Speak correction button, or a correction that changed nothing: ask what to change. ---
+  const [changeMsg, setChangeMsg] = useState<'whatToChange' | 'noChangeHeard'>('whatToChange');
+  const [changeRound, setChangeRound] = useState(0);
+  const askChange = (m: 'whatToChange' | 'noChangeHeard') => {
+    voice.cancel();
+    setChangeMsg(m);
+    setChangeRound((x) => x + 1);
+    setPhase('whatToChange');
+  };
+
+  useEffect(() => {
+    if (phase !== 'whatToChange') return;
+    let live = true;
+    (async () => {
+      await voice.say(message(lang, changeMsg));
+      if (!live || props.tapOnly) return;
+      const r = await voice.listen({ maxMs: 10_000 });
+      if (!live || r.error === 'aborted' || !r.transcript.trim()) return;
+      setHeard(r.transcript);
+      if (parseConfirm(r.transcript)) void submit();
+      else if (isCorrectionRequest(r.transcript)) askChange('whatToChange');
+      else void correct(r.transcript);
+    })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, changeRound]);
+
   const correct = async (text: string) => {
     setPhase('correcting');
     transcriptRef.current = `${transcriptRef.current}\n${text}`;
@@ -284,6 +317,8 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     try {
       // A new person is not on the server until submit, so they cannot be named in the request.
       const { ext } = await extractCbac({ transcript: text, lang, mode: 'correction', currentForm, beneficiary: isNew.current ? undefined : beneficiary });
+      // Nothing in it changed the form: say so and ask again, rather than silently reading it all back.
+      if (ext.changed.length === 0) return askChange('noChangeHeard');
       const onlyChanged = { ...currentForm };
       for (const f of CBAC_FIELDS) onlyChanged[f] = ext.changed.includes(f) ? (ext.fields[f] as never) : ({ value: null, sourceText: null, confidence: 0 } as never);
       for (const f of ext.changed) explainAs(f, 'corrected by voice', ext.fields[f].confidence);
@@ -455,7 +490,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
         </section>
       )}
 
-      {(phase === 'readback' || phase === 'correcting' || phase === 'submitting') && (
+      {(phase === 'readback' || phase === 'whatToChange' || phase === 'correcting' || phase === 'submitting') && (
         <section className="stack">
           {score.refer && (
             <div className="card danger" role="alert" data-testid="refer-card">
@@ -494,12 +529,24 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
               ))}
             </dl>
           </div>
-          <Prompt s={message(lang, 'sayCorrect')} />
+          {phase === 'whatToChange' ? (
+            <div className="stack" data-testid="what-to-change">
+              <Prompt s={message(lang, changeMsg)} />
+              {!props.tapOnly && (
+                <div className="mic-wrap">
+                  <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+                  <Waveform level={voice.level} active={voice.listening} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <Prompt s={message(lang, 'sayCorrect')} />
+          )}
           {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
           <div className="row">
-            <Btn s={ui(lang, 'correct')} kind="primary" onClick={() => void submit()} disabled={phase !== 'readback'} testId="submit" />
-            <Btn s={ui(lang, 'speakCorrection')} disabled={phase !== 'readback'} testId="speak-correction"
-              onClick={async () => { const r = await voice.listen({ maxMs: 10_000 }); if (r.transcript.trim()) void correct(r.transcript); }} />
+            <Btn s={ui(lang, 'correct')} kind="primary" onClick={() => void submit()} disabled={phase !== 'readback' && phase !== 'whatToChange'} testId="submit" />
+            <Btn s={ui(lang, 'speakCorrection')} disabled={phase !== 'readback' && phase !== 'whatToChange'} testId="speak-correction"
+              onClick={() => askChange('whatToChange')} />
           </div>
         </section>
       )}

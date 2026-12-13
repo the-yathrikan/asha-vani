@@ -119,3 +119,24 @@ describe('mergeCorrection', () => {
     expect(mergeCorrection(d.fields, ruleExtractCbac('waist 92', 'en').fields, AT).changed).toEqual([]);
   });
 });
+
+describe('parseYesNoAnswer: answers as people give them', () => {
+  it('the question\'s own verb back is a yes; the verb negated is a no; her name is not an echo', async () => {
+    const { askField, parseYesNoAnswer } = await import('../src');
+    const q = (lang: 'mr' | 'hi' | 'ml') => { const s = askField(lang, 'alcoholDaily', 'Rakesh'); return `${s.text} ${s.gloss}`; };
+    expect(parseYesNoAnswer('കഴിക്കും', q('ml'), ['Rakesh'])).toBe('yes');
+    expect(parseYesNoAnswer('ദിവസവും കഴിക്കും', q('ml'), ['Rakesh'])).toBe('yes');
+    expect(parseYesNoAnswer('കഴിക്കില്ല', q('ml'), ['Rakesh'])).toBe('no');
+    expect(parseYesNoAnswer('पितात', q('mr'), ['Rakesh'])).toBe('yes');
+    expect(parseYesNoAnswer('पीत नाही', q('mr'), ['Rakesh'])).toBe('no');
+    expect(parseYesNoAnswer('he drinks', q('hi'), ['Rakesh'])).toBe('yes');
+    expect(parseYesNoAnswer('he never drinks', q('hi'), ['Rakesh'])).toBe('no');
+    expect(parseYesNoAnswer('कधीच पीत', q('mr'), ['Rakesh'])).toBe('no');
+    expect(parseYesNoAnswer('जरूर', q('hi'))).toBe('yes');
+    expect(parseYesNoAnswer('ഉണ്ട്', q('ml'))).toBe('yes');
+    expect(parseYesNoAnswer('Rakesh', q('ml'), ['Rakesh'])).toBeNull();
+    expect(parseYesNoAnswer('हो, नाही', q('mr'))).toBeNull();
+    expect(parseYesNoAnswer('नक्की, नाही', q('mr'))).toBeNull();
+    expect(parseYesNoAnswer('something else', q('ml'))).toBeNull();
+  });
+});

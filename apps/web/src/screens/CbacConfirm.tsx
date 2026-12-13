@@ -16,6 +16,7 @@ import { syncNow } from '../lib/sync';
 import { pendingSummary } from '../lib/store/outbox';
 import { useVoice } from '../lib/voice';
 import { useApp } from '../state';
+import { RiskGauge, Waveform } from '../components/viz';
 
 type Phase = 'pickName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
 
@@ -333,6 +334,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
           {voiceAnswers && (
             <div className="mic-wrap">
               <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+              <Waveform level={voice.level} active={voice.listening} />
               {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
             </div>
           )}
@@ -350,6 +352,7 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
           {voiceAnswers && (misses.current.get(qKey) ?? 0) < 2 && (
             <div className="mic-wrap">
               <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+              <Waveform level={voice.level} active={voice.listening} />
               {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
             </div>
           )}
@@ -378,7 +381,10 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
             </div>
           )}
           <div className="card">
-            <div className="score" data-testid="score">{score.total}</div>
+            <div className="score-row">
+              <div className="score" data-testid="score">{score.total}</div>
+              <RiskGauge lang={lang} total={score.total} refer={score.refer} />
+            </div>
             <dl className="fields">
               {CBAC_FIELDS.map((f) => (
                 <div key={f} style={{ display: 'contents' }}>

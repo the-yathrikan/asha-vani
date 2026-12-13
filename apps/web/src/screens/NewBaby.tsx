@@ -7,6 +7,7 @@ import { newBeneficiary, registerBeneficiary } from '../lib/beneficiaries';
 import { ui } from '../lib/i18n';
 import { useVoice } from '../lib/voice';
 import { useApp } from '../state';
+import { Waveform } from '../components/viz';
 
 type Step = 'mother' | 'dob' | 'sex' | 'saving';
 
@@ -82,6 +83,7 @@ export function NewBaby({ onDone, onBack }: { onDone(b: Beneficiary): void; onBa
           {online && tries < 2 && (
             <div className="mic-wrap">
               <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+              <Waveform level={voice.level} active={voice.listening} />
             </div>
           )}
           {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}

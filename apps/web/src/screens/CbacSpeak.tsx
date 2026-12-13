@@ -5,6 +5,7 @@ import { Btn, Mic, Prompt, Top } from '../components/ui';
 import { extractCbac } from '../lib/extract';
 import { ui } from '../lib/i18n';
 import { useApp } from '../state';
+import { Waveform } from '../components/viz';
 import { assembleCbacExtraction, ruleExtractCbac } from '@asha/shared';
 
 export function CbacSpeak({ beneficiary, autoStart }: { beneficiary?: Beneficiary; autoStart: boolean }) {
@@ -43,6 +44,7 @@ export function CbacSpeak({ beneficiary, autoStart }: { beneficiary?: Beneficiar
       <div className="mic-wrap">
         <Mic listening={listening} level={flow.voice.level} label={ui(lang, 'tapToSpeak').gloss}
           onClick={() => (listening ? flow.stop() : void flow.start())} disabled={flow.phase === 'extracting'} />
+        <Waveform level={flow.voice.level} active={listening} />
         <Prompt s={listening ? ui(lang, 'listening') : flow.phase === 'extracting' ? ui(lang, 'thinking') : message(lang, 'speakNow')} />
       </div>
       <div className="card transcript" aria-live="polite" data-testid="transcript">{flow.transcript || '…'}</div>

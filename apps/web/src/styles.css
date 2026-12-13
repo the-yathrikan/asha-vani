@@ -161,6 +161,59 @@ input, textarea { font: inherit; font-size: 20px; border: 1.5px solid var(--line
 .spacer { flex: 1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
+/* ---------- CBAC risk gauge ---------- */
+.score-row { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.score-row .score { line-height: 1; font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
+.gauge { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.gauge-track { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 14px; }
+.gauge-cell { border-radius: 3px; background: var(--soft); border: 1px solid var(--line); transition: background-color 0.25s ease; }
+.gauge-cell.on { background: var(--ok); border-color: var(--ok); }
+.gauge-cell.on.high { background: var(--danger); border-color: var(--danger); }
+.gauge-marker { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -2.5px; background: var(--fg); border-radius: 1px; }
+.gauge-scale { position: relative; height: 16px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gauge-scale span { position: absolute; top: 0; }
+.gauge-scale span:first-child { left: 0; }
+.gauge-scale span:nth-child(2) { transform: translateX(-2px); color: var(--danger); font-weight: 600; }
+.gauge-scale span:last-child { right: 0; }
+.gauge-status { font-size: 16px; font-weight: 600; color: var(--ok); }
+.gauge-status.high { color: var(--danger); }
+.gauge-status .gloss { font-size: 13px; }
+
+/* ---------- Live voice waveform ---------- */
+.wave { display: flex; align-items: center; justify-content: center; gap: 5px; height: 36px; }
+.wave span { width: 6px; height: 100%; border-radius: 3px; background: var(--line); transform-origin: center; transition: transform 0.08s linear, background-color 0.2s ease; }
+.wave.active span { background: var(--accent); }
+
+/* ---------- Desktop showcase (>= 1024px) ---------- */
+.app { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.showcase { display: none; }
+@media (min-width: 1024px) {
+  body { background: var(--soft); }
+  #root { max-width: 1180px; flex-direction: row; align-items: flex-start; gap: 56px; padding: 32px; }
+  .app {
+    flex: 0 0 430px; min-height: calc(100dvh - 64px); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 28px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+  }
+  .showcase { display: flex; flex-direction: column; gap: 22px; flex: 1; min-width: 0; position: sticky; top: 32px; padding-top: 12px; }
+}
+.show-eyebrow { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.show-title { font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; margin: 0; }
+.show-scripts { margin: 4px 0 12px; font-size: 20px; color: var(--muted); }
+.show-lede { margin: 0; font-size: 18px; line-height: 1.55; max-width: 60ch; text-wrap: pretty; }
+.show-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.show-card { border: 1px solid var(--line); border-radius: var(--r); padding: 16px; background: var(--surface); }
+.show-card h3 { margin: 0 0 6px; font-size: 17px; }
+.show-card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.show-h { margin: 0 0 10px; font-size: 17px; }
+.show-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.show-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; }
+.show-num { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+.show-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; color: var(--muted); }
+.show-facts li::before { content: '✓ '; color: var(--ok); font-weight: 700; }
+.show-try p { color: var(--fg); font-size: 16px; margin: 0 0 10px; }
+.show-try p:last-child { margin: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -45,6 +45,7 @@ const UI = {
   wrongOtp: { mr: 'OTP चुकीचा', hi: 'OTP गलत है', ml: 'OTP തെറ്റാണ്', en: 'Wrong OTP' },
   error: { mr: 'काहीतरी चुकले', hi: 'कुछ गलत हुआ', ml: 'എന്തോ തെറ്റി', en: 'Something went wrong' },
   clear: { mr: 'खोडा', hi: 'मिटाएं', ml: 'മായ്ക്കുക', en: 'Clear' },
+  noReferral: { mr: 'पाठवण्याची गरज नाही', hi: 'रेफ़र की ज़रूरत नहीं', ml: 'റഫർ ചെയ്യേണ്ടതില്ല', en: 'No referral needed' },
   next: { mr: 'पुढे', hi: 'आगे', ml: 'അടുത്തത്', en: 'Next' },
   today: { mr: 'आज', hi: 'आज', ml: 'ഇന്ന്', en: 'Today' },
   yesterday: { mr: 'काल', hi: 'कल', ml: 'ഇന്നലെ', en: 'Yesterday' },

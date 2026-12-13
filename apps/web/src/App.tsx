@@ -4,6 +4,7 @@ import { api, setUnauthorizedHandler } from './lib/api';
 import { logout, restoreSession } from './lib/auth';
 import { cacheGet, cachePut } from './lib/store/idb';
 import { startSyncTriggers } from './lib/sync';
+import { Showcase } from './components/Showcase';
 import { Ctx, type Screen, type Theme } from './state';
 import { AlertsView } from './screens/AlertsView';
 import { CbacConfirm } from './screens/CbacConfirm';
@@ -90,5 +91,10 @@ export function App() {
   else if (screen?.name === 'newbornNote') body = <NewbornNote key={Math.random()} beneficiary={screen.beneficiary} />;
   else if (screen?.name === 'newbornConfirm') body = <NewbornConfirm {...screen} />;
   else if (screen?.name === 'alerts') body = <AlertsView />;
-  return <Ctx.Provider value={ctx}>{body}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={ctx}>
+      <Showcase />
+      <div className="app">{body}</div>
+    </Ctx.Provider>
+  );
 }

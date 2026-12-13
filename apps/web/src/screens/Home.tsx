@@ -189,7 +189,7 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
               <span>
                 <span className="btn-label">{i.beneficiary.name}</span>
                 <span className="gloss">
-                  {i.beneficiary.householdNo} · {i.kind === 'newborn' ? `${ui(lang, 'newborn').gloss}, ${ui(lang, 'visitDay').gloss} ${i.visitDay}` : ui(lang, 'cbac').gloss}
+                  {i.beneficiary.householdNo && `${i.beneficiary.householdNo} · `}{i.kind === 'newborn' ? `${ui(lang, 'newborn').gloss}, ${ui(lang, 'visitDay').gloss} ${i.visitDay}` : ui(lang, 'cbac').gloss}
                 </span>
               </span>
               <span className={`badge${st.ok ? ' ok' : ''}`}>{st.s.text}</span>

@@ -5,6 +5,7 @@ import { Btn, Prompt, RingMic, Top } from '../components/ui';
 import { extractNewborn } from '../lib/extract';
 import { ui } from '../lib/i18n';
 import { useApp } from '../state';
+import { Waveform } from '../components/viz';
 
 const NOTE_SECONDS = 15;
 
@@ -37,6 +38,7 @@ export function NewbornNote({ beneficiary }: { beneficiary: Beneficiary }) {
       <div className="mic-wrap">
         <RingMic listening={listening} seconds={NOTE_SECONDS} level={flow.voice.level} label={ui(lang, 'tapToSpeak').gloss}
           onClick={() => (listening ? flow.stop() : void flow.start())} />
+        <Waveform level={flow.voice.level} active={listening} />
         <Prompt s={listening ? ui(lang, 'listening') : flow.phase === 'extracting' ? ui(lang, 'thinking') : ui(lang, 'tapToSpeak')} />
       </div>
       <div className="card transcript" aria-live="polite" data-testid="transcript">{flow.transcript || '…'}</div>

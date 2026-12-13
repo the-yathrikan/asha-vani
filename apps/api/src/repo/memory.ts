@@ -31,6 +31,10 @@ export class MemoryRepo implements Repo {
   async listBeneficiaries(ashaId: string) {
     return [...this.beneficiaries.values()].filter((b) => b.ashaId === ashaId);
   }
+  async insertBeneficiary(row: BeneficiaryRow) {
+    if (this.beneficiaries.has(row.id)) throw new Error('duplicate key value violates unique constraint "beneficiaries_pkey"');
+    this.beneficiaries.set(row.id, row);
+  }
   async matchBeneficiaries(ashaId: string, q: string, limit: number) {
     const mine = await this.listBeneficiaries(ashaId);
     return rankNameMatches(q, mine, limit).map(({ ashaId: _a, ...b }) => b);

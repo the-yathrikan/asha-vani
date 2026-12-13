@@ -85,6 +85,7 @@ export interface Repo {
   getUser(id: string): Promise<UserRow | null>;
   getBeneficiary(id: string): Promise<BeneficiaryRow | null>;
   listBeneficiaries(ashaId: string): Promise<BeneficiaryRow[]>;
+  insertBeneficiary(row: BeneficiaryRow): Promise<void>;
   /** 3 closest by sound: transliterated Latin + pg_trgm similarity + Double Metaphone. */
   matchBeneficiaries(ashaId: string, q: string, limit: number): Promise<(Beneficiary & { score: number })[]>;
   insertCbac(row: CbacRow): Promise<void>;

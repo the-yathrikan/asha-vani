@@ -159,6 +159,16 @@ export const BeneficiarySchema = z.object({
 });
 export type Beneficiary = z.infer<typeof BeneficiarySchema>;
 
+/* ---------- POST /beneficiaries: someone not yet on her list. The client picks the id so it works offline. ---------- */
+export const CreateBeneficiaryRequestSchema = z.object({
+  id: UuidSchema,
+  name: z.string().trim().min(1).max(80),
+  householdNo: z.string().trim().max(20),
+  sex: SexSchema,
+  dob: IsoDateSchema,
+});
+export type CreateBeneficiaryRequest = z.infer<typeof CreateBeneficiaryRequestSchema>;
+
 export const MatchQuerySchema = z.object({ q: z.string().trim().min(1).max(80) });
 export const MatchResponseSchema = z.object({
   matches: z.array(BeneficiarySchema.extend({ score: z.number() })).max(3),

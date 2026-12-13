@@ -13,6 +13,7 @@ export * from './answers';
 export * from './questions';
 export * from './prompts';
 export * from './visits';
+export * from './newPerson';
 export * from './sms';
 export * from './llmPrompts';
 export * from './assemble';

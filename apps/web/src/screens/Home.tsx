@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { message, type Beneficiary, type DueItem, type DueTodayResponse, type NewbornsResponse, LANG_NAMES, LANGS } from '@asha/shared';
+import { isNewPersonAnswer, message, rankNameMatches, type Beneficiary, type DueItem, type DueTodayResponse, type NewbornsResponse, LANG_NAMES, LANGS } from '@asha/shared';
 import { Btn, Mic, Top } from '../components/ui';
+import { useVoice } from '../lib/voice';
+import { NewBaby } from './NewBaby';
 import { api } from '../lib/api';
 import { ui } from '../lib/i18n';
 import { cacheGet, cachePut } from '../lib/store/idb';
@@ -8,23 +10,59 @@ import { pendingSummary } from '../lib/store/outbox';
 import { onSyncChange, wasSubmitted } from '../lib/sync';
 import { useApp } from '../state';
 
-/** Full-screen picker with big tap cards for newborns. */
-function BabyPicker({ babies, loading, onPick, onBack }: { babies: Beneficiary[]; loading: boolean; onPick(b: Beneficiary): void; onBack(): void }) {
-  const { lang } = useApp();
+/** Full-screen picker with big tap cards for newborns, plus "New baby"; she can also say a baby's name or "new". */
+function BabyPicker({ babies, loading, onPick, onNew, onBack }: { babies: Beneficiary[]; loading: boolean; onPick(b: Beneficiary): void; onNew(): void; onBack(): void }) {
+  const { lang, online } = useApp();
+  const voice = useVoice();
+  const [heard, setHeard] = useState('');
+
+  useEffect(() => {
+    if (loading) return;
+    // No babies on her list: nothing to choose, go straight to registering one.
+    if (babies.length === 0) return onNew();
+    let live = true;
+    (async () => {
+      await voice.say(message(lang, 'chooseBabyOrNew'));
+      if (!live || !online) return;
+      const r = await voice.listen({ maxMs: 8000 });
+      if (!live || r.error === 'aborted') return;
+      setHeard(r.transcript);
+      if (isNewPersonAnswer(r.transcript)) return onNew();
+      const said = rankNameMatches(r.transcript, babies, 1)[0];
+      if (said && said.score >= 0.5) onPick(babies.find((b) => b.id === said.id)!);
+    })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
+  const leave = (fn: () => void) => () => {
+    voice.cancel();
+    fn();
+  };
+
   return (
     <main className="screen">
-      <Top title={ui(lang, 'chooseBaby')} right={<button onClick={onBack}>{ui(lang, 'back').text}</button>} />
+      <Top title={ui(lang, 'chooseBaby')} right={<button onClick={leave(onBack)}>{ui(lang, 'back').text}</button>} />
       <div className="stack">
         {loading && babies.length === 0 && <p className="gloss">…</p>}
         {babies.map((b) => (
-          <button key={b.id} className="due-item" onClick={() => onPick(b)} data-testid={`pick-${b.id}`}>
+          <button key={b.id} className="due-item" onClick={leave(() => onPick(b))} data-testid={`pick-${b.id}`}>
             <span>
               <span className="btn-label">{b.name}</span>
               <span className="gloss">{b.householdNo}</span>
             </span>
           </button>
         ))}
-        {!loading && babies.length === 0 && <p>{ui(lang, 'nothingDue').text}</p>}
+        <button className="due-item" onClick={leave(onNew)} data-testid="pick-new">
+          <span>
+            <span className="btn-label">{message(lang, 'newBaby').text}</span>
+            <span className="gloss">{message(lang, 'newBaby').gloss}</span>
+          </span>
+        </button>
+        {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
       </div>
     </main>
   );
@@ -36,6 +74,7 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [tick, setTick] = useState(0);
   const [showBabyPicker, setShowBabyPicker] = useState(false);
+  const [showNewBaby, setShowNewBaby] = useState(false);
   const [fetchedBabies, setFetchedBabies] = useState<Beneficiary[] | null>(null);
 
   useEffect(() => onSyncChange(() => setTick((t) => t + 1)), []);
@@ -114,8 +153,11 @@ export function Home({ flash, onLogout, onKnown }: { flash?: 'submitted' | 'save
     return result;
   })();
 
+  if (showNewBaby) {
+    return <NewBaby onDone={(b) => go({ name: 'newbornNote', beneficiary: b })} onBack={() => { setShowNewBaby(false); setShowBabyPicker(false); }} />;
+  }
   if (showBabyPicker) {
-    return <BabyPicker babies={newbornBeneficiaries} loading={fetchedBabies === null} onPick={(b) => go({ name: 'newbornNote', beneficiary: b })} onBack={() => setShowBabyPicker(false)} />;
+    return <BabyPicker babies={newbornBeneficiaries} loading={fetchedBabies === null} onPick={(b) => go({ name: 'newbornNote', beneficiary: b })} onNew={() => setShowNewBaby(true)} onBack={() => setShowBabyPicker(false)} />;
   }
 
   return (

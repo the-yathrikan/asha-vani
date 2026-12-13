@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  answerKindFor, applyCbacAnswer, askField, CBAC_FIELDS, cbacScore, confirmValuePrompt, FIELD_LABELS, formatValue, mergeCorrection,
-  message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer, parseTobaccoAnswer, parseYesNo,
-  rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, valuesOf, withEdits, word,
+  answerKindFor, applyCbacAnswer, askField, CBAC_FIELDS, cbacScore, confirmValuePrompt, dobFromAge, FIELD_LABELS, formatValue, indiaToday,
+  isNewPersonAnswer, mergeCorrection, message, nextCbacQuestion, outOfRangePrompt, parseConfirm, parseNumberAnswer, parseSexAnswer,
+  parseTobaccoAnswer, parseYesNo, rankNameMatches, readBackCbac, SYMPTOM_LABELS, SYMPTOMS, valuesOf, withEdits, word,
   type Beneficiary, type CbacAnswer, type CbacDraft, type CbacFields, type CbacQuestion, type ExtractCbacResponse, type MatchResponse,
-  type Spoken, type Symptom,
+  type Sex, type Spoken, type Symptom,
 } from '@asha/shared';
 import { Btn, Mic, NumberPad, Prompt, Top } from '../components/ui';
 import { api } from '../lib/api';
+import { newBeneficiary, registerBeneficiary } from '../lib/beneficiaries';
 import { extractCbac } from '../lib/extract';
 import { ui } from '../lib/i18n';
 import { enqueue } from '../lib/store/outbox';
@@ -16,7 +17,7 @@ import { pendingSummary } from '../lib/store/outbox';
 import { useVoice } from '../lib/voice';
 import { useApp } from '../state';
 
-type Phase = 'pickName' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
+type Phase = 'pickName' | 'newSex' | 'ask' | 'symptoms' | 'readback' | 'correcting' | 'submitting';
 
 function questionPrompt(lang: Parameters<typeof message>[0], q: CbacQuestion, name: string | null): Spoken {
   switch (q.kind) {
@@ -76,16 +77,21 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
   const offline = props.offline || !online;
   const voiceAnswers = !props.tapOnly && !offline;
   const name = beneficiary?.name.split(' ')[0] ?? props.ext.name.value;
+  /** The name as extracted: what a new person is registered under. */
+  const newName = props.ext.name.value?.trim() || null;
+  /** Set once she says this is someone not on her list; they are registered just before the form. */
+  const isNew = useRef(false);
 
   const q = phase === 'ask' ? nextCbacQuestion(draft) : null;
   const qKey = q ? `${q.kind}:${q.field}:${q.kind === 'outOfRange' ? q.heardValue : ''}` : phase;
   const score = useMemo(() => cbacScore(valuesOf(draft.fields)), [draft]);
   const now = () => new Date().toISOString();
 
-  // --- Who is this? 3 closest households by sound. ---
+  // --- Who is this? 3 closest households by sound, or someone new. ---
   useEffect(() => {
     if (phase !== 'pickName') return;
     const spokenName = props.ext.name.value ?? props.transcript.split(/[ ,]/)[0] ?? '';
+    let live = true;
     (async () => {
       let list: Beneficiary[] = [];
       try {
@@ -93,9 +99,25 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
       } catch {
         list = rankNameMatches(spokenName || '?', known);
       }
+      if (!live) return;
       setMatches(list);
-      await voice.say(message(lang, 'whoIsThis', { name: spokenName }, { name: spokenName }));
+      if (!newName) return void (await voice.say(message(lang, 'whoIsThis', { name: spokenName }, { name: spokenName })));
+      // Nobody on her list sounds like this: no question, register them.
+      if (list.length === 0) return startNew();
+      await voice.say(message(lang, 'fromListOrNew', { name: list[0]!.name }));
+      if (!live || !voiceAnswers) return;
+      const r = await voice.listen({ maxMs: 8000 });
+      if (!live || r.error === 'aborted') return;
+      setHeard(r.transcript);
+      if (isNewPersonAnswer(r.transcript)) return startNew();
+      if (parseYesNo(r.transcript) === 'yes') return pick(list[0]!);
+      const said = rankNameMatches(r.transcript, list, 1)[0];
+      if (said && said.score >= 0.5) pick(list.find((m) => m.id === said.id)!);
     })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -105,6 +127,42 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     setDraft((d) => (d.fields.sex.value === null ? { ...d, fields: { ...d.fields, sex: { value: b.sex, sourceText: null, confidence: 1, edits: [] } } } : d));
     setPhase('ask');
   };
+
+  // --- Someone new: needs a sex to be registered; age comes from the form at submit. ---
+  const startNew = () => {
+    voice.cancel();
+    const sex = draft.fields.sex.value;
+    if (sex === null) return setPhase('newSex');
+    createNew(sex);
+  };
+
+  const createNew = (sex: Sex, answered?: { via: 'voice' | 'tap'; source: string | null }) => {
+    voice.cancel();
+    setHeard('');
+    isNew.current = true;
+    setBeneficiary(newBeneficiary({ name: newName!, sex, dob: indiaToday() }));
+    if (answered) setDraft((d) => applyCbacAnswer(d, { kind: 'missing', field: 'sex' }, { kind: 'value', value: sex }, answered.via, now(), answered.source));
+    setPhase('ask');
+  };
+
+  useEffect(() => {
+    if (phase !== 'newSex') return;
+    let live = true;
+    (async () => {
+      await voice.say(askField(lang, 'sex', newName));
+      if (!live || !voiceAnswers) return;
+      const r = await voice.listen({ maxMs: 8000 });
+      if (!live || r.error === 'aborted') return;
+      setHeard(r.transcript);
+      const sex = parseSexAnswer(r.transcript);
+      if (sex) createNew(sex, { via: 'voice', source: r.transcript });
+    })();
+    return () => {
+      live = false;
+      voice.cancel();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   const answer = (question: CbacQuestion, a: CbacAnswer, via: 'voice' | 'tap', source: string | null) => {
     voice.cancel();
@@ -166,7 +224,8 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
     transcriptRef.current = `${transcriptRef.current}\n${text}`;
     const currentForm = Object.fromEntries(CBAC_FIELDS.map((f) => [f, { value: draft.fields[f].value, sourceText: draft.fields[f].sourceText, confidence: draft.fields[f].confidence }])) as CbacFields;
     try {
-      const { ext } = await extractCbac({ transcript: text, lang, mode: 'correction', currentForm, beneficiary });
+      // A new person is not on the server until submit, so they cannot be named in the request.
+      const { ext } = await extractCbac({ transcript: text, lang, mode: 'correction', currentForm, beneficiary: isNew.current ? undefined : beneficiary });
       const onlyChanged = { ...currentForm };
       for (const f of CBAC_FIELDS) onlyChanged[f] = ext.changed.includes(f) ? (ext.fields[f] as never) : ({ value: null, sourceText: null, confidence: 0 } as never);
       setDraft((d) => {
@@ -187,6 +246,11 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
       beneficiaryId: beneficiary.id, lang, fields: draft.fields, transcript: transcriptRef.current, audioPath: null,
       clientScore: score.total, capturedAt: now(), offline,
     };
+    // A new person goes into the outbox first (sync sends people before forms), dated from the age she confirmed.
+    if (isNew.current) {
+      const age = draft.fields.age.value;
+      await registerBeneficiary({ ...beneficiary, dob: typeof age === 'number' ? dobFromAge(age, indiaToday()) : beneficiary.dob });
+    }
     // Always goes through the encrypted outbox: the form is safe on the phone before any network call.
     await enqueue(formId, { kind: 'cbac', body, needsExtraction: offline && props.transcript.trim().length > 0, sex: beneficiary.sex }, props.audio);
     if (navigator.onLine) await syncNow();
@@ -242,13 +306,41 @@ export function CbacConfirm(props: { beneficiary?: Beneficiary; ext: ExtractCbac
 
       {phase === 'pickName' && (
         <section className="stack">
-          <Prompt s={message(lang, 'whoIsThis', { name: props.ext.name.value ?? '' }, { name: props.ext.name.value ?? '' })} />
+          <Prompt s={newName && matches?.length
+            ? message(lang, 'fromListOrNew', { name: matches[0]!.name })
+            : message(lang, 'whoIsThis', { name: props.ext.name.value ?? '' }, { name: props.ext.name.value ?? '' })} />
           {matches?.map((m) => (
             <button key={m.id} className="due-item" onClick={() => pick(m)} data-testid={`match-${m.id}`}>
               <span><span className="btn-label">{m.name}</span><span className="gloss">{m.householdNo}</span></span>
             </button>
           ))}
+          {newName && !!matches?.length && (
+            <button className="due-item" onClick={startNew} data-testid="new-person">
+              <span>
+                <span className="btn-label">{message(lang, 'newPerson', { name: newName }).text}</span>
+                <span className="gloss">{message(lang, 'newPerson', { name: newName }).gloss}</span>
+              </span>
+            </button>
+          )}
+          {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
           <Btn s={ui(lang, 'noneOfThese')} onClick={() => go({ name: 'home' })} />
+        </section>
+      )}
+
+      {phase === 'newSex' && (
+        <section className="stack" data-testid="new-sex">
+          <Prompt s={askField(lang, 'sex', newName)} />
+          {voiceAnswers && (
+            <div className="mic-wrap">
+              <Mic listening={voice.listening} level={voice.level} onClick={() => voice.cancel()} label={ui(lang, 'listening').gloss} />
+              {(voice.interim || heard) && <div className="gloss">{ui(lang, 'heard').text}: {voice.interim || heard}</div>}
+            </div>
+          )}
+          <div className="row">
+            {(['male', 'female'] as const).map((s) => (
+              <Btn key={s} s={{ text: word(lang, s), gloss: word('en', s) }} onClick={() => createNew(s, { via: 'tap', source: null })} testId={`ans-${s}`} />
+            ))}
+          </div>
         </section>
       )}
 

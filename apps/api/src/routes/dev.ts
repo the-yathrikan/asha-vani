@@ -52,7 +52,8 @@ export const devRoutes = (deps: Deps): FastifyPluginAsync => async (fastify) => 
 
   app.get('/dev/state', { config: { public: true }, schema: { hide: true } }, async () => ({
     cbac: repo.cbac.map((c) => ({ id: c.id, clientId: c.clientId, beneficiaryId: c.beneficiaryId, score: c.score.total, offline: c.offline, fields: c.fields })),
-    visits: repo.visits.map((v) => ({ id: v.id, clientId: v.clientId, visitDay: v.visitDay, dangerSigns: v.dangerSigns })),
+    visits: repo.visits.map((v) => ({ id: v.id, clientId: v.clientId, beneficiaryId: v.beneficiaryId, visitDay: v.visitDay, dangerSigns: v.dangerSigns })),
+    beneficiaries: [...repo.beneficiaries.values()].map((b) => ({ id: b.id, name: b.name, sex: b.sex, dob: b.dob, ashaId: b.ashaId })),
     alerts: repo.alerts.map((a) => ({ id: a.id, status: a.status, smsText: a.smsText })),
     audio: repo.audio.size,
   }));

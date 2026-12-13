@@ -167,6 +167,87 @@ test('offline CBAC saves on the phone and syncs once, even when a response is lo
   expect((await state(page)).cbac.length).toBe(before + 1);
 });
 
+const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const daysAgo = (n: number) => new Date(Date.parse(istToday()) - n * 86_400_000).toISOString().slice(0, 10);
+
+test('CBAC for someone not on her list: sound-alikes plus "New person", "नवीन" by voice, sex asked, registered before the form', async ({ page }) => {
+  await login(page);
+  const before = await state(page);
+  await page.getByTestId('mic').click();
+  await say(page, 'Suresh Gaikwad, age 52, smokes bidi daily, waist 95 cm, no cough or fever, father had diabetes.');
+
+  // Sound-alikes from her list as tap cards, plus a "New person" card, and the question asked aloud.
+  await expect(page.getByTestId('new-person')).toContainText('New person: Suresh Gaikwad');
+  await expect(page.locator('[data-testid^="match-"]').first()).toBeVisible();
+  await expect.poll(() => spoken(page)).toContainEqual(expect.stringMatching(/from your list, or a new person\?$/));
+  await say(page, 'नवीन');
+
+  // Sex was not in the speech: asked aloud before registering.
+  await expect(page.getByTestId('new-sex')).toContainText('Is Suresh Gaikwad a man or a woman?');
+  await say(page, 'पुरुष');
+  await expect(page.getByTestId('question-missing-alcoholDaily')).toBeVisible();
+  await say(page, 'नाही');
+  await say(page, 'नाही');
+  await expect(page.getByTestId('val-sex')).toHaveText('पुरुष');
+  await say(page, 'बरोबर');
+  await expect(page.getByTestId('flash')).toContainText('Submitted');
+
+  const s = await state(page);
+  const added = s.beneficiaries.filter((b: { id: string }) => !before.beneficiaries.some((x: { id: string }) => x.id === b.id));
+  expect(added).toEqual([expect.objectContaining({ name: 'Suresh Gaikwad', sex: 'male', dob: `${Number(istToday().slice(0, 4)) - 52}${istToday().slice(4)}` })]);
+  expect(s.cbac.at(-1).beneficiaryId).toBe(added[0].id);
+});
+
+test('newborn tile: "New baby" by voice asks mother\'s name, birth date and sex, then the visit continues', async ({ page }) => {
+  await login(page);
+  await page.getByTestId('tile-newborn').click();
+  await expect(page.getByTestId(`pick-${BABY_ID}`)).toBeVisible();
+  await expect(page.getByTestId('pick-new')).toContainText('New baby');
+  await say(page, 'नवीन');
+
+  await expect(page.getByTestId('new-baby-mother')).toBeVisible();
+  await say(page, 'आईचे नाव सुनीता जाधव');
+  await expect(page.getByTestId('new-baby-dob')).toBeVisible();
+  await say(page, '३ दिवसांपूर्वी');
+  await expect(page.getByTestId('new-baby-sex')).toBeVisible();
+  await say(page, 'मुलगी');
+
+  // The visit screen for the new baby, on the right HBNC day.
+  await expect(page.getByTestId('day-3')).toHaveAttribute('aria-current', 'date');
+  const baby = (await state(page)).beneficiaries.find((b: { name: string }) => b.name === 'Baby of सुनीता जाधव');
+  expect(baby).toMatchObject({ sex: 'female', dob: daysAgo(3) });
+  await page.getByTestId('mic').click();
+  await say(page, NEWBORN_MR);
+  await page.getByTestId('save-visit').click();
+  await expect(page.getByTestId('flash')).toContainText('Submitted');
+  expect((await state(page)).visits.at(-1).beneficiaryId).toBe(baby.id);
+});
+
+test('offline new baby: registered on the phone by tap, synced before its visit when back online', async ({ page, context }) => {
+  await login(page);
+  const before = await state(page);
+  await context.setOffline(true);
+  await page.getByTestId('tile-newborn').click();
+  await page.getByTestId('pick-new').click();
+  await page.getByTestId('mother-name').fill('Rekha Pawar');
+  await page.getByTestId('mother-next').click();
+  await page.getByTestId('dob-today').click();
+  await page.getByTestId('baby-male').click();
+  await expect(page.getByTestId('day-1')).toHaveAttribute('aria-current', 'date');
+  await page.getByTestId('mic').click();
+  await say(page, NEWBORN_MR);
+  await page.getByTestId('save-visit').click();
+  await expect(page.getByTestId('flash')).toContainText('Saved on phone');
+  expect((await state(page)).beneficiaries.length).toBe(before.beneficiaries.length);
+
+  await context.setOffline(false);
+  await expect.poll(async () => (await state(page)).visits.length).toBe(before.visits.length + 1);
+  const s = await state(page);
+  const baby = s.beneficiaries.find((b: { name: string }) => b.name === 'Baby of Rekha Pawar');
+  expect(baby).toMatchObject({ sex: 'male', dob: istToday() });
+  expect(s.visits.at(-1).beneficiaryId).toBe(baby.id);
+});
+
 test('mixed language: Hindi speech with a Marathi setting asks once to switch, then listens in Hindi', async ({ page }) => {
   await login(page);
   await page.getByTestId(`due-${RAMESH_ID}`).click();

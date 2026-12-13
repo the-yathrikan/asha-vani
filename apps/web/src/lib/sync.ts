@@ -27,6 +27,10 @@ function mergeOfflineCbac(fields: StoredCbacFields, ext: ExtractCbacResponse): S
 
 async function syncItem(item: OutboxItem): Promise<void> {
   const p = item.payload;
+  if (p.kind === 'beneficiary') {
+    await api('/beneficiaries', { body: p.body, idempotencyKey: item.id });
+    return;
+  }
   // 1. Re-run extraction for forms captured offline (the server LLM is better than the phone's rules).
   if (p.needsExtraction && p.body.transcript.trim()) {
     if (p.kind === 'cbac') {
@@ -63,16 +67,21 @@ export const wasSubmitted = (beneficiaryId: string) => submitted.has(beneficiary
 export function syncNow(): Promise<void> {
   running ??= (async () => {
     try {
-      for (const s of await pendingSummary()) {
+      // New people first, then forms in the order she saved them; a form waits while its person is not on the server yet.
+      const order = (await pendingSummary()).sort((a, b) => Number(b.kind === 'beneficiary') - Number(a.kind === 'beneficiary') || a.createdAt - b.createdAt);
+      const unsent = new Set<string>();
+      for (const s of order) {
+        if (s.kind !== 'beneficiary' && unsent.has(s.beneficiaryId)) continue;
         const item = await loadItem(s.id);
         if (!item) continue;
         try {
           await syncItem(item);
           await removeItem(item.id);
-          submitted.add(s.beneficiaryId);
+          if (s.kind !== 'beneficiary') submitted.add(s.beneficiaryId);
           notify();
         } catch (e) {
           if (e instanceof OfflineError || e instanceof TimeoutError) return; // try again later
+          if (s.kind === 'beneficiary') unsent.add(s.beneficiaryId);
           item.attempts += 1;
           item.lastError = e instanceof HttpError ? e.body.code : 'ERROR';
           await updateItem(item);

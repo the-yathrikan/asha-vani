@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
-  AudioUploadRequestSchema, AudioUploadResponseSchema, dayOfLife, DueTodayResponseSchema, HealthResponseSchema, indiaToday,
+  AudioUploadRequestSchema, AudioUploadResponseSchema, BeneficiarySchema, CreateBeneficiaryRequestSchema, dayOfLife, DueTodayResponseSchema, HealthResponseSchema, indiaToday,
   MatchQuerySchema, MatchResponseSchema, MeResponseSchema, NewbornsResponseSchema, SttQuerySchema, SttResponseSchema, TtsRequestSchema, TtsResponseSchema,
 } from '@asha/shared';
 import type { Deps } from '../deps';
@@ -36,6 +36,21 @@ export const miscRoutes = (deps: Deps): FastifyPluginAsync => async (fastify) =>
   app.get('/beneficiaries/match', {
     schema: { tags: ['beneficiaries'], querystring: MatchQuerySchema, response: { 200: MatchResponseSchema, ...errors } },
   }, async (req) => ({ matches: await deps.repo.matchBeneficiaries(requireAsha(req), req.query.q, 3) }));
+
+  // Someone not yet on her list. The phone picks the id (it may have been created offline), so a
+  // repeat with the same id returns the same person; an id owned by another ASHA is refused.
+  app.post('/beneficiaries', {
+    schema: { tags: ['beneficiaries'], body: CreateBeneficiaryRequestSchema, response: { 201: BeneficiarySchema, ...errors } },
+  }, async (req, reply) => {
+    const ashaId = requireAsha(req);
+    const b = req.body;
+    if (b.dob > indiaToday(now())) throw new AppError(400, 'VALIDATION', 'Date of birth is in the future', 'dob');
+    const existing = await deps.repo.getBeneficiary(b.id);
+    if (existing && existing.ashaId !== ashaId) throw new AppError(409, 'CONFLICT', 'This id is already used', 'id');
+    if (!existing) await deps.repo.insertBeneficiary({ ...b, ashaId });
+    const { ashaId: _a, ...saved } = existing ?? { ...b, ashaId };
+    return reply.code(201).send(saved);
+  });
 
   app.get('/beneficiaries/newborns', {
     schema: { tags: ['beneficiaries'], response: { 200: NewbornsResponseSchema, ...errors } },

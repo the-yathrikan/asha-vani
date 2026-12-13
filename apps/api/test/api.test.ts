@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { localIssuer } from '../src/auth';
-import { DEMO, DEMO_ANM_ID, OTHER_ASHA_ID } from '../src/repo/seed';
+import { DEMO, DEMO_ANM_ID, DEMO_ASHA_ID, OTHER_ASHA_ID } from '../src/repo/seed';
 import { purgeAudio } from '../src/jobs/purgeAudio';
 import type { LlmAdapter } from '../src/adapters/llm';
 import type { ExtractCbacResponse, ExtractNewbornResponse } from '@asha/shared';
@@ -283,6 +283,39 @@ describe('lookups', () => {
     const r = (await get(`/beneficiaries/match?q=${encodeURIComponent('रमेश')}`)).json();
     expect(r.matches.map((m: { name: string }) => m.name)).toEqual(['Ramesh Patil', 'Ramesh Pawar', 'Rakesh More']);
     expect((await get('/beneficiaries/match?q=')).statusCode).toBe(400);
+  });
+
+  it('creates someone not on her list with the phone\'s id, idempotently, and then matches and accepts forms for them', async () => {
+    const { get, post, repo, deps } = await setup();
+    const id = randomUUID();
+    const body = { id, name: 'Rajesh Kale', householdNo: '', sex: 'male', dob: '1986-12-13' };
+    const r = await post('/beneficiaries', body);
+    expect(r.statusCode).toBe(201);
+    expect(r.json()).toEqual(body);
+    expect(repo.beneficiaries.get(id)!.ashaId).toBe(DEMO_ASHA_ID);
+    // A retry with a new key (e.g. after the outbox lost the response) returns the same person, not a duplicate.
+    expect((await post('/beneficiaries', body)).json()).toEqual(body);
+    expect([...repo.beneficiaries.values()].filter((b) => b.name === 'Rajesh Kale')).toHaveLength(1);
+    expect((await get(`/beneficiaries/match?q=${encodeURIComponent('राजेश')}`)).json().matches[0].id).toBe(id);
+    expect((await post('/cbac', { ...cbacSubmission(id), capturedAt: new Date().toISOString() })).statusCode).toBe(201);
+
+    // An id another ASHA already uses is refused; a future birth date is refused.
+    const other = [...repo.beneficiaries.values()].find((b) => b.ashaId === OTHER_ASHA_ID)!;
+    expect((await post('/beneficiaries', { ...body, id: other.id })).json()).toMatchObject({ code: 'CONFLICT', field: 'id' });
+    expect((await post('/beneficiaries', { ...body, id: randomUUID(), dob: '2999-01-01' })).json()).toMatchObject({ code: 'VALIDATION', field: 'dob' });
+    expect((await post('/beneficiaries', { ...body, id: randomUUID(), name: ' ' })).statusCode).toBe(400);
+
+    // Only ASHAs register people.
+    const anm = { authorization: `Bearer ${await deps.devIssuer!.issue(DEMO_ANM_ID, 'anm')}` };
+    expect((await post('/beneficiaries', { ...body, id: randomUUID() }, randomUUID(), anm)).statusCode).toBe(403);
+  });
+
+  it('registers a new baby that then shows up as a newborn', async () => {
+    const { get, post } = await setup();
+    const id = randomUUID();
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    await post('/beneficiaries', { id, name: 'Baby of Sunita Jadhav', householdNo: '', sex: 'female', dob: today });
+    expect((await get('/beneficiaries/newborns')).json().beneficiaries.map((b: { id: string }) => b.id)).toContain(id);
   });
 
   it('due today lists newborn visits first, then CBAC, and marks submitted forms', async () => {

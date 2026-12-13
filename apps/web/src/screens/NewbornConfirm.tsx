@@ -5,6 +5,7 @@ import {
 } from '@asha/shared';
 import { Btn, Prompt, Top } from '../components/ui';
 import { api, OfflineError, uploadAudio } from '../lib/api';
+import { isPendingBeneficiary } from '../lib/beneficiaries';
 import { ui } from '../lib/i18n';
 import { enqueue, pendingSummary } from '../lib/store/outbox';
 import { syncNow } from '../lib/sync';
@@ -58,6 +59,11 @@ export function NewbornConfirm(props: { beneficiary: Beneficiary; visitDay: Visi
     const signs = activeSigns.length ? activeSigns : ext.dangerSigns.map((d) => d.sign);
     setAlertState('sending');
     try {
+      // A new baby must reach the server first; if it cannot, alert by SMS as when offline.
+      if (await isPendingBeneficiary(props.beneficiary.id)) {
+        await syncNow();
+        if (await isPendingBeneficiary(props.beneficiary.id)) throw new OfflineError('beneficiary not synced');
+      }
       const path = await ensureAudio();
       const r = await api<CreateAlertResponse>('/alerts', {
         body: { beneficiaryId: props.beneficiary.id, visitDay: props.visitDay, dangerSigns: signs, audioPath: path },

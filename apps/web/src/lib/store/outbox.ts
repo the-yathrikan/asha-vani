@@ -1,4 +1,4 @@
-import type { Lang, SubmitCbacRequest, SubmitVisitRequest } from '@asha/shared';
+import type { CreateBeneficiaryRequest, Lang, SubmitCbacRequest, SubmitVisitRequest } from '@asha/shared';
 import { idbDelete, idbGet, idbKeys, idbPut, seal, sealJson, unseal, unsealJson, type Sealed } from './idb';
 
 /**
@@ -7,7 +7,9 @@ import { idbDelete, idbGet, idbKeys, idbPut, seal, sealJson, unseal, unsealJson,
  */
 export type OutboxPayload =
   | { kind: 'cbac'; body: SubmitCbacRequest; needsExtraction: boolean; sex?: 'male' | 'female' }
-  | { kind: 'visit'; body: SubmitVisitRequest; needsExtraction: boolean };
+  | { kind: 'visit'; body: SubmitVisitRequest; needsExtraction: boolean }
+  /** Someone new she registered; always sent before any form that names them. */
+  | { kind: 'beneficiary'; body: CreateBeneficiaryRequest };
 
 export interface OutboxItem {
   id: string;
@@ -26,7 +28,7 @@ interface StoredItem {
   lastError: string | null;
   /** Visible without decrypting, for the "Saved on phone" badge. */
   beneficiaryId: string;
-  kind: 'cbac' | 'visit';
+  kind: OutboxPayload['kind'];
   payload: Sealed;
   audio: Sealed | null;
   audioType: string | null;
@@ -39,7 +41,7 @@ export async function enqueue(id: string, payload: OutboxPayload, audio: Blob | 
     createdAt: Date.now(),
     attempts: 0,
     lastError: null,
-    beneficiaryId: payload.body.beneficiaryId,
+    beneficiaryId: payload.kind === 'beneficiary' ? payload.body.id : payload.body.beneficiaryId,
     kind: payload.kind,
     payload: await sealJson(payload),
     audio: audio ? await seal(await audio.arrayBuffer()) : null,
@@ -56,11 +58,11 @@ export async function enqueue(id: string, payload: OutboxPayload, audio: Blob | 
   }
 }
 
-export async function pendingSummary(): Promise<{ id: string; beneficiaryId: string; kind: 'cbac' | 'visit'; lastError: string | null }[]> {
+export async function pendingSummary(): Promise<{ id: string; beneficiaryId: string; kind: OutboxPayload['kind']; lastError: string | null; createdAt: number }[]> {
   const out = [];
   for (const k of await idbKeys('outbox')) {
     const s = await idbGet<StoredItem>('outbox', String(k));
-    if (s) out.push({ id: s.id, beneficiaryId: s.beneficiaryId, kind: s.kind, lastError: s.lastError });
+    if (s) out.push({ id: s.id, beneficiaryId: s.beneficiaryId, kind: s.kind, lastError: s.lastError, createdAt: s.createdAt });
   }
   return out;
 }

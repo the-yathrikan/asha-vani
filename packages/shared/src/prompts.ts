@@ -89,6 +89,28 @@ const MSG = {
   score: { mr: 'गुण {score}', hi: 'अंक {score}', ml: 'സ്കോർ {score}', en: 'Score {score}' },
   speakNow: { mr: 'बोला', hi: 'बोलिए', ml: 'സംസാരിക്കൂ', en: 'Speak now' },
   thisPerson: { mr: 'या व्यक्ती', hi: 'यह व्यक्ति', ml: 'ഈ വ്യക്തി', en: 'this person' },
+  fromListOrNew: {
+    mr: 'हे तुमच्या यादीतील {name} आहेत, की नवीन व्यक्ती?',
+    hi: 'क्या यह आपकी सूची वाले {name} हैं, या कोई नया व्यक्ति?',
+    ml: 'ഇത് നിങ്ങളുടെ പട്ടികയിലെ {name} ആണോ, അതോ പുതിയ ആളാണോ?',
+    en: 'Is this {name} from your list, or a new person?',
+  },
+  newPerson: { mr: 'नवीन व्यक्ती: {name}', hi: 'नया व्यक्ति: {name}', ml: 'പുതിയ ആൾ: {name}', en: 'New person: {name}' },
+  newBaby: { mr: 'नवीन बाळ', hi: 'नया बच्चा', ml: 'പുതിയ കുഞ്ഞ്', en: 'New baby' },
+  chooseBabyOrNew: {
+    mr: 'बाळ निवडा, किंवा "नवीन" म्हणा.',
+    hi: 'बच्चा चुनें, या "नया" बोलें।',
+    ml: 'കുഞ്ഞിനെ തിരഞ്ഞെടുക്കൂ, അല്ലെങ്കിൽ "പുതിയ" എന്ന് പറയൂ.',
+    en: 'Choose the baby, or say "new".',
+  },
+  askMotherName: { mr: 'आईचे नाव काय आहे?', hi: 'माँ का नाम क्या है?', ml: 'അമ്മയുടെ പേര് എന്താണ്?', en: "What is the mother's name?" },
+  askBabyDob: {
+    mr: 'बाळाचा जन्म कधी झाला? उदा. "आज", "काल", "३ दिवसांपूर्वी".',
+    hi: 'बच्चे का जन्म कब हुआ? जैसे "आज", "कल", "3 दिन पहले"।',
+    ml: 'കുഞ്ഞ് ജനിച്ചത് എപ്പോൾ? ഉദാ. "ഇന്ന്", "ഇന്നലെ", "3 ദിവസം മുമ്പ്".',
+    en: 'When was the baby born? e.g. "today", "yesterday", "3 days ago".',
+  },
+  askBabySex: { mr: 'मुलगा की मुलगी?', hi: 'लड़का या लड़की?', ml: 'ആൺകുട്ടിയോ പെൺകുട്ടിയോ?', en: 'Boy or girl?' },
 } satisfies Record<string, Record<L, string>>;
 export type MessageKey = keyof typeof MSG;
 
@@ -149,6 +171,8 @@ const WORDS = {
   daily: { mr: 'रोज', hi: 'रोज़', ml: 'ദിവസവും', en: 'Daily' },
   male: { mr: 'पुरुष', hi: 'पुरुष', ml: 'പുരുഷൻ', en: 'Male' },
   female: { mr: 'स्त्री', hi: 'महिला', ml: 'സ്ത്രീ', en: 'Female' },
+  boy: { mr: 'मुलगा', hi: 'लड़का', ml: 'ആൺകുട്ടി', en: 'Boy' },
+  girl: { mr: 'मुलगी', hi: 'लड़की', ml: 'പെൺകുട്ടി', en: 'Girl' },
   none: { mr: 'काही नाही', hi: 'कुछ नहीं', ml: 'ഒന്നുമില്ല', en: 'None' },
   years: { mr: 'वर्षे', hi: 'साल', ml: 'വയസ്സ്', en: 'years' },
   cm: { mr: 'सेमी', hi: 'सेमी', ml: 'സെ.മീ', en: 'cm' },

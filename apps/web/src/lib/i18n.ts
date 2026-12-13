@@ -45,6 +45,10 @@ const UI = {
   wrongOtp: { mr: 'OTP चुकीचा', hi: 'OTP गलत है', ml: 'OTP തെറ്റാണ്', en: 'Wrong OTP' },
   error: { mr: 'काहीतरी चुकले', hi: 'कुछ गलत हुआ', ml: 'എന്തോ തെറ്റി', en: 'Something went wrong' },
   clear: { mr: 'खोडा', hi: 'मिटाएं', ml: 'മായ്ക്കുക', en: 'Clear' },
+  next: { mr: 'पुढे', hi: 'आगे', ml: 'അടുത്തത്', en: 'Next' },
+  today: { mr: 'आज', hi: 'आज', ml: 'ഇന്ന്', en: 'Today' },
+  yesterday: { mr: 'काल', hi: 'कल', ml: 'ഇന്നലെ', en: 'Yesterday' },
+  daysOld: { mr: 'किती दिवसांचे बाळ?', hi: 'बच्चा कितने दिन का है?', ml: 'കുഞ്ഞിന് എത്ര ദിവസം?', en: 'Baby is how many days old?' },
 };
 export type UiKey = keyof typeof UI;
 

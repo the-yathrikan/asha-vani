@@ -51,6 +51,12 @@ export class SupabaseRepo implements Repo {
     return (check(await this.db.from('beneficiaries').select('*').eq('asha_id', ashaId)) ?? []).map(toBeneficiary);
   }
 
+  async insertBeneficiary(b: BeneficiaryRow) {
+    check(await this.db.from('beneficiaries').insert({
+      id: b.id, asha_id: b.ashaId, name: b.name, name_latin: nameKey(b.name), household_no: b.householdNo, sex: b.sex, dob: b.dob,
+    }));
+  }
+
   async matchBeneficiaries(ashaId: string, q: string, limit: number): Promise<(Beneficiary & { score: number })[]> {
     const rows = check(await this.db.rpc('match_beneficiaries', { p_asha: ashaId, p_q_latin: nameKey(q), p_limit: limit })) as Row[];
     return (rows ?? []).map((r) => ({ id: r.id, name: r.name, householdNo: r.household_no, sex: r.sex, dob: r.dob, score: Number(r.score) }));
